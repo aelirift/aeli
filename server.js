@@ -161,6 +161,93 @@ app.delete('/api/connections/:id', (req, res) => {
     );
 });
 
+// Chat endpoint - proxy to LLM API
+app.post('/api/chat', async (req, res) => {
+    const { connectionId, message } = req.body;
+    
+    if (!connectionId || !message) {
+        return res.status(400).json({ error: 'Connection ID and message are required' });
+    }
+
+    // Get connection details from database
+    db.get(
+        'SELECT * FROM connections WHERE id = ?',
+        [connectionId],
+        async (err, connection) => {
+            if (err) {
+                console.error('Error fetching connection:', err);
+                return res.status(500).json({ error: 'Database error' });
+            }
+            
+            if (!connection) {
+                return res.status(404).json({ error: 'Connection not found' });
+            }
+
+            try {
+                // Build request body based on common LLM API formats
+                const requestBody = {
+                    model: connection.model,
+                    messages: [
+                        { role: 'system', content: 'You are a helpful AI assistant.' },
+                        { role: 'user', content: message }
+                    ],
+                    stream: false
+                };
+
+                // Make request to the LLM API
+                const response = await fetch(connection.url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${connection.api_key}`
+                    },
+                    body: JSON.stringify(requestBody)
+                });
+
+                if (!response.ok) {
+                    const errorText = await response.text();
+                    console.error('LLM API error:', response.status, errorText);
+                    return res.status(502).json({
+                        error: `LLM API error: ${response.status}`,
+                        details: errorText
+                    });
+                }
+
+                const data = await response.json();
+                
+                // Extract response text from common response formats
+                let responseText = '';
+                if (data.choices && data.choices[0]) {
+                    // OpenAI format
+                    responseText = data.choices[0].message?.content || data.choices[0].text || '';
+                } else if (data.content) {
+                    // Anthropic format
+                    responseText = data.content[0]?.text || data.content;
+                } else if (data.response) {
+                    // Generic format
+                    responseText = data.response;
+                } else if (typeof data === 'string') {
+                    responseText = data;
+                } else {
+                    responseText = JSON.stringify(data);
+                }
+
+                res.json({
+                    response: responseText,
+                    model: connection.model
+                });
+
+            } catch (error) {
+                console.error('Error calling LLM API:', error);
+                res.status(500).json({
+                    error: 'Failed to communicate with LLM API',
+                    details: error.message
+                });
+            }
+        }
+    );
+});
+
 // Health check
 app.get('/api/health', (req, res) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
