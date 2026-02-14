@@ -117,6 +117,12 @@
             transform: translateY(-2px);
         }
 
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
         .btn-primary {
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
             color: white;
@@ -301,6 +307,32 @@
             letter-spacing: 2px;
         }
 
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(255,255,255,.3);
+            border-radius: 50%;
+            border-top-color: white;
+            animation: spin 1s ease-in-out infinite;
+            margin-left: 10px;
+            vertical-align: middle;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .error-state {
+            text-align: center;
+            padding: 2rem;
+            color: #e74c3c;
+        }
+
+        .error-state button {
+            margin-top: 1rem;
+        }
+
         @media (max-width: 600px) {
             .form-row {
                 grid-template-columns: 1fr;
@@ -351,7 +383,10 @@
                 </div>
 
                 <div style="display: flex; gap: 1rem;">
-                    <button type="submit" class="btn btn-primary" id="submit-btn">💾 Save Connection</button>
+                    <button type="submit" class="btn btn-primary" id="submit-btn">
+                        💾 Save Connection
+                        <span class="loading hidden" id="submit-loading"></span>
+                    </button>
                     <button type="button" class="btn btn-secondary hidden" id="cancel-btn">❌ Cancel</button>
                 </div>
             </form>
@@ -367,13 +402,14 @@
     </div>
 
     <script>
-        // Storage key for connections
-        const STORAGE_KEY = 'aeli_llm_connections';
+        // API Base URL
+        const API_BASE = '/api';
 
         // DOM Elements
         const form = document.getElementById('connection-form');
         const formTitle = document.getElementById('form-title');
         const submitBtn = document.getElementById('submit-btn');
+        const submitLoading = document.getElementById('submit-loading');
         const cancelBtn = document.getElementById('cancel-btn');
         const connectionsList = document.getElementById('connections-list');
         const editIdInput = document.getElementById('edit-id');
@@ -384,32 +420,46 @@
         const urlInput = document.getElementById('url');
         const apiKeyInput = document.getElementById('apiKey');
 
-        // Load connections from localStorage
-        function loadConnections() {
-            const stored = localStorage.getItem(STORAGE_KEY);
-            return stored ? JSON.parse(stored) : [];
+        // Show/hide loading spinner
+        function setLoading(loading) {
+            submitBtn.disabled = loading;
+            if (loading) {
+                submitLoading.classList.remove('hidden');
+            } else {
+                submitLoading.classList.add('hidden');
+            }
         }
 
-        // Save connections to localStorage
-        function saveConnections(connections) {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(connections));
-        }
-
-        // Generate unique ID
-        function generateId() {
-            return Date.now().toString(36) + Math.random().toString(36).substr(2);
+        // Fetch all connections from API
+        async function loadConnections() {
+            try {
+                connectionsList.innerHTML = '<div style="text-align:center;padding:2rem;color:#888;">⏳ Loading connections...</div>';
+                
+                const response = await fetch(`${API_BASE}/connections`);
+                if (!response.ok) throw new Error('Failed to fetch connections');
+                
+                const connections = await response.json();
+                renderConnections(connections);
+            } catch (error) {
+                console.error('Error loading connections:', error);
+                connectionsList.innerHTML = `
+                    <div class="error-state">
+                        <p>❌ Failed to load connections</p>
+                        <p style="font-size:0.9rem;color:#888;">${error.message}</p>
+                        <button class="btn btn-primary" onclick="loadConnections()">🔄 Retry</button>
+                    </div>
+                `;
+            }
         }
 
         // Mask API key for display
         function maskApiKey(key) {
-            if (key.length <= 8) return '••••••••';
+            if (!key || key.length <= 8) return '••••••••';
             return key.substring(0, 4) + '••••••••••••' + key.substring(key.length - 4);
         }
 
         // Render connections list
-        function renderConnections() {
-            const connections = loadConnections();
-            
+        function renderConnections(connections) {
             if (connections.length === 0) {
                 connectionsList.innerHTML = `
                     <div class="empty-state">
@@ -426,8 +476,8 @@
                     <div class="connection-header">
                         <span class="connection-name">${escapeHtml(conn.name)}</span>
                         <div class="connection-actions">
-                            <button class="btn-small btn-success" onclick="editConnection('${conn.id}')">✏️ Edit</button>
-                            <button class="btn-small btn-danger" onclick="confirmDelete('${conn.id}')">🗑️ Delete</button>
+                            <button class="btn-small btn-success" onclick="editConnection(${conn.id})">✏️ Edit</button>
+                            <button class="btn-small btn-danger" onclick="confirmDelete(${conn.id}, '${escapeHtml(conn.name)}')">🗑️ Delete</button>
                         </div>
                     </div>
                     <div class="connection-details">
@@ -441,6 +491,7 @@
 
         // Escape HTML to prevent XSS
         function escapeHtml(text) {
+            if (!text) return '';
             const div = document.createElement('div');
             div.textContent = text;
             return div.innerHTML;
@@ -456,109 +507,129 @@
         }
 
         // Handle form submission
-        form.addEventListener('submit', (e) => {
+        form.addEventListener('submit', async (e) => {
             e.preventDefault();
+            setLoading(true);
             
-            const connections = loadConnections();
             const editId = editIdInput.value;
-            
-            const newConnection = {
-                id: editId || generateId(),
+            const connectionData = {
                 name: nameInput.value.trim(),
                 model: modelInput.value.trim(),
                 url: urlInput.value.trim(),
                 apiKey: apiKeyInput.value.trim()
             };
 
-            if (editId) {
-                // Update existing
-                const index = connections.findIndex(c => c.id === editId);
-                if (index !== -1) {
-                    connections[index] = newConnection;
-                    showToast('✅ Connection updated successfully!');
-                }
-            } else {
-                // Add new
-                connections.push(newConnection);
-                showToast('✅ Connection added successfully!');
-            }
+            try {
+                const url = editId 
+                    ? `${API_BASE}/connections/${editId}` 
+                    : `${API_BASE}/connections`;
+                const method = editId ? 'PUT' : 'POST';
 
-            saveConnections(connections);
-            renderConnections();
-            resetForm();
+                const response = await fetch(url, {
+                    method: method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(connectionData)
+                });
+
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.error || 'Failed to save connection');
+                }
+
+                showToast(editId ? '✅ Connection updated!' : '✅ Connection added!');
+                await loadConnections();
+                resetForm();
+            } catch (error) {
+                console.error('Error saving connection:', error);
+                showToast(`❌ ${error.message}`, true);
+            } finally {
+                setLoading(false);
+            }
         });
 
         // Edit connection
-        window.editConnection = function(id) {
-            const connections = loadConnections();
-            const conn = connections.find(c => c.id === id);
-            
-            if (!conn) return;
+        window.editConnection = async function(id) {
+            try {
+                const response = await fetch(`${API_BASE}/connections/${id}`);
+                if (!response.ok) throw new Error('Connection not found');
+                
+                const conn = await response.json();
+                
+                editIdInput.value = conn.id;
+                nameInput.value = conn.name;
+                modelInput.value = conn.model;
+                urlInput.value = conn.url;
+                apiKeyInput.value = conn.apiKey;
 
-            editIdInput.value = conn.id;
-            nameInput.value = conn.name;
-            modelInput.value = conn.model;
-            urlInput.value = conn.url;
-            apiKeyInput.value = conn.apiKey;
-
-            formTitle.textContent = '✏️ Edit Connection';
-            submitBtn.textContent = '💾 Update Connection';
-            cancelBtn.classList.remove('hidden');
-            
-            // Scroll to form
-            form.scrollIntoView({ behavior: 'smooth' });
+                formTitle.textContent = '✏️ Edit Connection';
+                submitBtn.textContent = '💾 Update Connection';
+                cancelBtn.classList.remove('hidden');
+                
+                form.scrollIntoView({ behavior: 'smooth' });
+            } catch (error) {
+                showToast(`❌ ${error.message}`, true);
+            }
         };
 
         // Confirm delete
-        window.confirmDelete = function(id) {
-            const connections = loadConnections();
-            const conn = connections.find(c => c.id === id);
-            
-            if (!conn) return;
-
+        window.confirmDelete = function(id, name) {
             const modal = document.createElement('div');
             modal.className = 'modal-overlay';
             modal.innerHTML = `
                 <div class="modal">
                     <h3>🗑️ Delete Connection?</h3>
-                    <p>Are you sure you want to delete "<strong>${escapeHtml(conn.name)}</strong>"? This action cannot be undone.</p>
+                    <p>Are you sure you want to delete "<strong>${name}</strong>"? This action cannot be undone.</p>
                     <div class="modal-actions">
                         <button class="btn btn-secondary" onclick="this.closest('.modal-overlay').remove()">Cancel</button>
-                        <button class="btn btn-danger" onclick="deleteConnection('${id}'); this.closest('.modal-overlay').remove();">Delete</button>
+                        <button class="btn btn-danger" id="confirm-delete-btn">Delete</button>
                     </div>
                 </div>
             `;
             document.body.appendChild(modal);
+            
+            document.getElementById('confirm-delete-btn').addEventListener('click', () => {
+                deleteConnection(id);
+                modal.remove();
+            });
         };
 
         // Delete connection
-        window.deleteConnection = function(id) {
-            let connections = loadConnections();
-            connections = connections.filter(c => c.id !== id);
-            saveConnections(connections);
-            renderConnections();
-            showToast('🗑️ Connection deleted!');
-            
-            // Reset form if editing the deleted item
-            if (editIdInput.value === id) {
-                resetForm();
+        async function deleteConnection(id) {
+            try {
+                const response = await fetch(`${API_BASE}/connections/${id}`, {
+                    method: 'DELETE'
+                });
+
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.error || 'Failed to delete');
+                }
+
+                showToast('🗑️ Connection deleted!');
+                await loadConnections();
+                
+                if (editIdInput.value == id) {
+                    resetForm();
+                }
+            } catch (error) {
+                showToast(`❌ ${error.message}`, true);
             }
-        };
+        }
 
         // Reset form
         function resetForm() {
             form.reset();
             editIdInput.value = '';
             formTitle.textContent = '➕ Add New Connection';
-            submitBtn.textContent = '💾 Save Connection';
+            submitBtn.innerHTML = '💾 Save Connection <span class="loading hidden" id="submit-loading"></span>';
             cancelBtn.classList.add('hidden');
         }
 
         // Cancel edit
         cancelBtn.addEventListener('click', resetForm);
 
-        // Initial render
-        renderConnections();
+        // Load connections on page load
+        loadConnections();
     </script>
 </body>
 </html>
