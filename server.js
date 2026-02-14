@@ -36,7 +36,23 @@ function initDatabase() {
         )
     `, (err) => {
         if (err) {
-            console.error('Error creating table:', err);
+            console.error('Error creating connections table:', err);
+        }
+    });
+
+    db.run(`
+        CREATE TABLE IF NOT EXISTS friends (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            persona TEXT NOT NULL,
+            skills TEXT NOT NULL,
+            is_default INTEGER DEFAULT 0,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+    `, (err) => {
+        if (err) {
+            console.error('Error creating friends table:', err);
         } else {
             console.log('Database initialized');
         }
@@ -161,9 +177,145 @@ app.delete('/api/connections/:id', (req, res) => {
     );
 });
 
+// ===== FRIENDS API =====
+
+// Get all friends
+app.get('/api/friends', (req, res) => {
+    db.all(
+        'SELECT id, name, persona, skills, is_default as isDefault, created_at, updated_at FROM friends ORDER BY is_default DESC, created_at DESC',
+        [],
+        (err, rows) => {
+            if (err) {
+                console.error('Error fetching friends:', err);
+                res.status(500).json({ error: 'Failed to fetch friends' });
+            } else {
+                res.json(rows);
+            }
+        }
+    );
+});
+
+// Get single friend
+app.get('/api/friends/:id', (req, res) => {
+    const { id } = req.params;
+    db.get(
+        'SELECT id, name, persona, skills, is_default as isDefault, created_at, updated_at FROM friends WHERE id = ?',
+        [id],
+        (err, row) => {
+            if (err) {
+                console.error('Error fetching friend:', err);
+                res.status(500).json({ error: 'Failed to fetch friend' });
+            } else if (!row) {
+                res.status(404).json({ error: 'Friend not found' });
+            } else {
+                res.json(row);
+            }
+        }
+    );
+});
+
+// Create new friend
+app.post('/api/friends', (req, res) => {
+    const { name, persona, skills, isDefault } = req.body;
+    
+    if (!name || !persona || !skills) {
+        return res.status(400).json({ error: 'Name, persona, and skills are required' });
+    }
+
+    const isDefaultValue = isDefault ? 1 : 0;
+
+    db.serialize(() => {
+        // If this is set as default, unset any existing default
+        if (isDefaultValue) {
+            db.run('UPDATE friends SET is_default = 0 WHERE is_default = 1');
+        }
+
+        db.run(
+            'INSERT INTO friends (name, persona, skills, is_default) VALUES (?, ?, ?, ?)',
+            [name, persona, skills, isDefaultValue],
+            function(err) {
+                if (err) {
+                    console.error('Error creating friend:', err);
+                    res.status(500).json({ error: 'Failed to create friend' });
+                } else {
+                    res.status(201).json({
+                        id: this.lastID,
+                        name,
+                        persona,
+                        skills,
+                        isDefault: isDefaultValue,
+                        message: 'Friend created successfully'
+                    });
+                }
+            }
+        );
+    });
+});
+
+// Update friend
+app.put('/api/friends/:id', (req, res) => {
+    const { id } = req.params;
+    const { name, persona, skills, isDefault } = req.body;
+    
+    if (!name || !persona || !skills) {
+        return res.status(400).json({ error: 'Name, persona, and skills are required' });
+    }
+
+    const isDefaultValue = isDefault ? 1 : 0;
+
+    db.serialize(() => {
+        // If this is set as default, unset any existing default
+        if (isDefaultValue) {
+            db.run('UPDATE friends SET is_default = 0 WHERE is_default = 1 AND id != ?', [id]);
+        }
+
+        db.run(
+            'UPDATE friends SET name = ?, persona = ?, skills = ?, is_default = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+            [name, persona, skills, isDefaultValue, id],
+            function(err) {
+                if (err) {
+                    console.error('Error updating friend:', err);
+                    res.status(500).json({ error: 'Failed to update friend' });
+                } else if (this.changes === 0) {
+                    res.status(404).json({ error: 'Friend not found' });
+                } else {
+                    res.json({
+                        id: parseInt(id),
+                        name,
+                        persona,
+                        skills,
+                        isDefault: isDefaultValue,
+                        message: 'Friend updated successfully'
+                    });
+                }
+            }
+        );
+    });
+});
+
+// Delete friend
+app.delete('/api/friends/:id', (req, res) => {
+    const { id } = req.params;
+    
+    db.run(
+        'DELETE FROM friends WHERE id = ?',
+        [id],
+        function(err) {
+            if (err) {
+                console.error('Error deleting friend:', err);
+                res.status(500).json({ error: 'Failed to delete friend' });
+            } else if (this.changes === 0) {
+                res.status(404).json({ error: 'Friend not found' });
+            } else {
+                res.json({ message: 'Friend deleted successfully' });
+            }
+        }
+    );
+});
+
 // Chat endpoint - proxy to LLM API
 app.post('/api/chat', async (req, res) => {
-    const { connectionId, message } = req.body;
+    const { connectionId, message, friendId } = req.body;
     
     if (!connectionId || !message) {
         return res.status(400).json({ error: 'Connection ID and message are required' });
@@ -184,6 +336,28 @@ app.post('/api/chat', async (req, res) => {
             }
 
             try {
+                // Get friend persona if friendId is provided
+                let systemPrompt = 'You are a helpful AI assistant.';
+                let friendName = 'AI';
+                
+                if (friendId) {
+                    const friend = await new Promise((resolve, reject) => {
+                        db.get('SELECT * FROM friends WHERE id = ?', [friendId], (err, row) => {
+                            if (err) reject(err);
+                            else resolve(row);
+                        });
+                    });
+                    
+                    if (friend) {
+                        friendName = friend.name;
+                        systemPrompt = `Your name is ${friend.name}. ${friend.persona}
+
+Your skills include: ${friend.skills}
+
+Always stay in character and respond as ${friend.name} would.`;
+                    }
+                }
+
                 // Ensure URL has the chat completions endpoint
                 let apiUrl = connection.url;
                 if (!apiUrl.includes('/chat/completions')) {
@@ -197,7 +371,7 @@ app.post('/api/chat', async (req, res) => {
                 const requestBody = {
                     model: connection.model,
                     messages: [
-                        { role: 'system', content: 'You are a helpful AI assistant.' },
+                        { role: 'system', content: systemPrompt },
                         { role: 'user', content: message }
                     ],
                     stream: false

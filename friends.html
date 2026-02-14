@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Friends - Aeli.AI</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            color: #333;
+        }
+
+        header {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 1rem 2rem;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        }
+
+        .header-content {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .logo {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #667eea;
+            text-decoration: none;
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        .nav-links a {
+            color: #555;
+            text-decoration: none;
+            padding: 0.5rem 1rem;
+            border-radius: 20px;
+            transition: all 0.3s;
+        }
+
+        .nav-links a:hover {
+            background: rgba(102, 126, 234, 0.1);
+            color: #667eea;
+        }
+
+        .nav-links a.active {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        main {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+
+        .page-title {
+            text-align: center;
+            margin-bottom: 2rem;
+            color: white;
+        }
+
+        .page-title h1 {
+            font-size: 2rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .page-title p {
+            opacity: 0.9;
+        }
+
+        .card {
+            background: white;
+            border-radius: 16px;
+            padding: 2rem;
+            margin-bottom: 1.5rem;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+        }
+
+        .card h2 {
+            color: #667eea;
+            margin-bottom: 1.5rem;
+            font-size: 1.5rem;
+        }
+
+        .form-group {
+            margin-bottom: 1.2rem;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 0.5rem;
+            font-weight: 600;
+            color: #555;
+        }
+
+        .form-group input,
+        .form-group textarea {
+            width: 100%;
+            padding: 0.8rem 1rem;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 1rem;
+            transition: border-color 0.3s;
+            font-family: inherit;
+        }
+
+        .form-group input:focus,
+        .form-group textarea:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .form-group textarea {
+            min-height: 100px;
+            resize: vertical;
+        }
+
+        .form-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1rem;
+        }
+
+        .checkbox-group {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            cursor: pointer;
+        }
+
+        .checkbox-group input[type="checkbox"] {
+            width: 20px;
+            height: 20px;
+            cursor: pointer;
+        }
+
+        .checkbox-group label {
+            margin: 0;
+            cursor: pointer;
+            font-weight: normal;
+        }
+
+        .btn {
+            padding: 0.8rem 2rem;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-danger {
+            background: #e74c3c;
+            color: white;
+        }
+
+        .btn-secondary {
+            background: #95a5a6;
+            color: white;
+        }
+
+        .btn-success {
+            background: #27ae60;
+            color: white;
+        }
+
+        .friends-list {
+            margin-top: 1rem;
+        }
+
+        .friend-item {
+            background: #f8f9fa;
+            border-radius: 12px;
+            padding: 1.2rem;
+            margin-bottom: 1rem;
+            border-left: 4px solid #667eea;
+            transition: transform 0.2s, box-shadow 0.2s;
+            position: relative;
+        }
+
+        .friend-item:hover {
+            transform: translateX(5px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+
+        .friend-item.default {
+            border-left-color: #27ae60;
+            background: linear-gradient(90deg, #e8f5e9 0%, #f8f9fa 100%);
+        }
+
+        .friend-item.default::before {
+            content: '⭐ Default';
+            position: absolute;
+            top: 0.5rem;
+            right: 0.5rem;
+            background: #27ae60;
+            color: white;
+            padding: 0.2rem 0.6rem;
+            border-radius: 12px;
+            font-size: 0.75rem;
+            font-weight: bold;
+        }
+
+        .friend-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 0.8rem;
+        }
+
+        .friend-name {
+            font-size: 1.3rem;
+            font-weight: 700;
+            color: #333;
+        }
+
+        .friend-actions {
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        .btn-small {
+            padding: 0.4rem 0.8rem;
+            font-size: 0.85rem;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+
+        .btn-small:hover {
+            opacity: 0.8;
+        }
+
+        .friend-persona {
+            color: #666;
+            font-style: italic;
+            margin-bottom: 0.5rem;
+            line-height: 1.5;
+        }
+
+        .friend-skills {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+
+        .skill-tag {
+            background: #667eea;
+            color: white;
+            padding: 0.3rem 0.8rem;
+            border-radius: 20px;
+            font-size: 0.85rem;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 3rem;
+            color: #888;
+        }
+
+        .empty-state-icon {
+            font-size: 3rem;
+            margin-bottom: 1rem;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        .toast {
+            position: fixed;
+            bottom: 2rem;
+            right: 2rem;
+            background: #27ae60;
+            color: white;
+            padding: 1rem 1.5rem;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+            animation: slideIn 0.3s ease-out;
+            z-index: 1000;
+        }
+
+        .toast.error {
+            background: #e74c3c;
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.5);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .modal {
+            background: white;
+            border-radius: 16px;
+            padding: 2rem;
+            max-width: 500px;
+            width: 90%;
+            animation: modalIn 0.3s ease-out;
+        }
+
+        @keyframes modalIn {
+            from {
+                transform: scale(0.9);
+                opacity: 0;
+            }
+            to {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+
+        .modal h3 {
+            margin-bottom: 1rem;
+            color: #333;
+        }
+
+        .modal p {
+            margin-bottom: 1.5rem;
+            color: #666;
+        }
+
+        .modal-actions {
+            display: flex;
+            gap: 1rem;
+            justify-content: flex-end;
+        }
+
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(255,255,255,.3);
+            border-radius: 50%;
+            border-top-color: white;
+            animation: spin 1s ease-in-out infinite;
+            margin-left: 10px;
+            vertical-align: middle;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .error-state {
+            text-align: center;
+            padding: 2rem;
+            color: #e74c3c;
+        }
+
+        .error-state button {
+            margin-top: 1rem;
+        }
+
+        @media (max-width: 600px) {
+            .form-row {
+                grid-template-columns: 1fr;
+            }
+            
+            .header-content {
+                flex-direction: column;
+                gap: 1rem;
+            }
+
+            .friend-item.default::before {
+                position: static;
+                display: inline-block;
+                margin-bottom: 0.5rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="header-content">
+            <a href="index.html" class="logo">🤖 Aeli.AI</a>
+            <nav class="nav-links">
+                <a href="index.html">🏠 Home</a>
+                <a href="config.html">⚙️ Config</a>
+                <a href="friends.html" class="active">👥 Friends</a>
+                <a href="chat.html">💬 Chat</a>
+            </nav>
+        </div>
+    </header>
+
+    <main>
+        <div class="page-title">
+            <h1>👥 Friends</h1>
+            <p>Create AI friends with unique personas and skills</p>
+        </div>
+
+        <!-- Add/Edit Form -->
+        <div class="card">
+            <h2 id="form-title">➕ Add New Friend</h2>
+            <form id="friend-form">
+                <input type="hidden" id="edit-id" value="">
+                
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="name">Friend Name *</label>
+                        <input type="text" id="name" placeholder="e.g., Alex, Sarah, Bob" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="skills">Skills (comma-separated) *</label>
+                        <input type="text" id="skills" placeholder="e.g., coding, cooking, photography" required>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="persona">Persona *</label>
+                    <textarea id="persona" placeholder="Describe your friend's personality, background, and how they should behave..." required></textarea>
+                </div>
+
+                <div class="form-group checkbox-group">
+                    <input type="checkbox" id="isDefault">
+                    <label for="isDefault">Make this the default friend for chat</label>
+                </div>
+
+                <div style="display: flex; gap: 1rem;">
+                    <button type="submit" class="btn btn-primary" id="submit-btn">
+                        💾 Save Friend
+                        <span class="loading hidden" id="submit-loading"></span>
+                    </button>
+                    <button type="button" class="btn btn-secondary hidden" id="cancel-btn">❌ Cancel</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Friends List -->
+        <div class="card">
+            <h2>👥 Your Friends</h2>
+            <div id="friends-list" class="friends-list">
+                <!-- Friends will be loaded here -->
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const API_BASE = '/api';
+
+        const form = document.getElementById('friend-form');
+        const formTitle = document.getElementById('form-title');
+        const submitBtn = document.getElementById('submit-btn');
+        const submitLoading = document.getElementById('submit-loading');
+        const cancelBtn = document.getElementById('cancel-btn');
+        const friendsList = document.getElementById('friends-list');
+        const editIdInput = document.getElementById('edit-id');
+
+        const nameInput = document.getElementById('name');
+        const personaInput = document.getElementById('persona');
+        const skillsInput = document.getElementById('skills');
+        const isDefaultInput = document.getElementById('isDefault');
+
+        function setLoading(loading) {
+            submitBtn.disabled = loading;
+            if (loading) {
+                submitLoading.classList.remove('hidden');
+            } else {
+                submitLoading.classList.add('hidden');
+            }
+        }
+
+        async function loadFriends() {
+            try {
+                friendsList.innerHTML = '<div style="text-align:center;padding:2rem;color:#888;">⏳ Loading friends...</div>';
+                
+                const response = await fetch(`${API_BASE}/friends`);
+                if (!response.ok) throw new Error('Failed to fetch friends');
+                
+                const friends = await response.json();
+                renderFriends(friends);
+            } catch (error) {
+                console.error('Error loading friends:', error);
+                friendsList.innerHTML = `
+                    <div class="error-state">
+                        <p>❌ Failed to load friends</p>
+                        <p style="font-size:0.9rem;color:#888;">${error.message}</p>
+                        <button class="btn btn-primary" onclick="loadFriends()">🔄 Retry</button>
+                    </div>
+                `;
+            }
+        }
+
+        function renderFriends(friends) {
+            if (friends.length === 0) {
+                friendsList.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-state-icon">👥</div>
+                        <p>No friends created yet.</p>
+                        <p>Create your first AI friend above!</p>
+                    </div>
+                `;
+                return;
+            }
+
+            friendsList.innerHTML = friends.map(friend => {
+                const skills = friend.skills.split(',').map(s => s.trim()).filter(s => s);
+                return `
+                    <div class="friend-item ${friend.is_default ? 'default' : ''}" data-id="${friend.id}">
+                        <div class="friend-header">
+                            <span class="friend-name">${escapeHtml(friend.name)}</span>
+                            <div class="friend-actions">
+                                <button class="btn-small btn-success" onclick="editFriend(${friend.id})">✏️ Edit</button>
+                                <button class="btn-small btn-danger" onclick="confirmDelete(${friend.id}, '${escapeHtml(friend.name)}')">🗑️ Delete</button>
+                            </div>
+                        </div>
+                        <div class="friend-persona">${escapeHtml(friend.persona)}</div>
+                        <div class="friend-skills">
+                            ${skills.map(skill => `<span class="skill-tag">${escapeHtml(skill)}</span>`).join('')}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function escapeHtml(text) {
+            if (!text) return '';
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function showToast(message, isError = false) {
+            const toast = document.createElement('div');
+            toast.className = `toast ${isError ? 'error' : ''}`;
+            toast.textContent = message;
+            document.body.appendChild(toast);
+            setTimeout(() => toast.remove(), 3000);
+        }
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            setLoading(true);
+            
+            const editId = editIdInput.value;
+            const friendData = {
+                name: nameInput.value.trim(),
+                persona: personaInput.value.trim(),
+                skills: skillsInput.value.trim(),
+                isDefault: isDefaultInput.checked
+            };
+
+            try {
+                const url = editId 
+                    ? `${API_BASE}/friends/${editId}` 
+                    : `${API_BASE}/friends`;
+                const method = editId ? 'PUT' : 'POST';
+
+                const response = await fetch(url, {
+                    method: method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(friendData)
+                });
+
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.error || 'Failed to save friend');
+                }
+
+                showToast(editId ? '✅ Friend updated!' : '✅ Friend created!');
+                await loadFriends();
+                resetForm();
+            } catch (error) {
+                console.error('Error saving friend:', error);
+                showToast(`❌ ${error.message}`, true);
+            } finally {
+                setLoading(false);
+            }
+        });
+
+        window.editFriend = async function(id) {
+            try {
+                const response = await fetch(`${API_BASE}/friends/${id}`);
+                if (!response.ok) throw new Error('Friend not found');
+                
+                const friend = await response.json();
+                
+                editIdInput.value = friend.id;
+                nameInput.value = friend.name;
+                personaInput.value = friend.persona;
+                skillsInput.value = friend.skills;
+                isDefaultInput.checked = friend.is_default === 1;
+
+                formTitle.textContent = '✏️ Edit Friend';
+                submitBtn.textContent = '💾 Update Friend';
+                cancelBtn.classList.remove('hidden');
+                
+                form.scrollIntoView({ behavior: 'smooth' });
+            } catch (error) {
+                showToast(`❌ ${error.message}`, true);
+            }
+        };
+
+        window.confirmDelete = function(id, name) {
+            const modal = document.createElement('div');
+            modal.className = 'modal-overlay';
+            modal.innerHTML = `
+                <div class="modal">
+                    <h3>🗑️ Delete Friend?</h3>
+                    <p>Are you sure you want to delete "<strong>${name}</strong>"? This action cannot be undone.</p>
+                    <div class="modal-actions">
+                        <button class="btn btn-secondary" onclick="this.closest('.modal-overlay').remove()">Cancel</button>
+                        <button class="btn btn-danger" id="confirm-delete-btn">Delete</button>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(modal);
+            
+            document.getElementById('confirm-delete-btn').addEventListener('click', () => {
+                deleteFriend(id);
+                modal.remove();
+            });
+        };
+
+        async function deleteFriend(id) {
+            try {
+                const response = await fetch(`${API_BASE}/friends/${id}`, {
+                    method: 'DELETE'
+                });
+
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.error || 'Failed to delete');
+                }
+
+                showToast('🗑️ Friend deleted!');
+                await loadFriends();
+                
+                if (editIdInput.value == id) {
+                    resetForm();
+                }
+            } catch (error) {
+                showToast(`❌ ${error.message}`, true);
+            }
+        }
+
+        function resetForm() {
+            form.reset();
+            editIdInput.value = '';
+            formTitle.textContent = '➕ Add New Friend';
+            submitBtn.innerHTML = '💾 Save Friend <span class="loading hidden" id="submit-loading"></span>';
+            cancelBtn.classList.add('hidden');
+        }
+
+        cancelBtn.addEventListener('click', resetForm);
+
+        loadFriends();
+    </script>
+</body>
+</html>

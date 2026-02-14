@@ -379,15 +379,16 @@
             <a href="index.html" class="logo">🤖 Aeli.AI</a>
             
             <div class="model-selector">
-                <label for="model-select">Model:</label>
-                <select id="model-select">
-                    <option value="">Loading models...</option>
+                <label for="friend-select">Friend:</label>
+                <select id="friend-select">
+                    <option value="">Loading friends...</option>
                 </select>
             </div>
 
             <nav class="nav-links">
                 <a href="index.html">🏠 Home</a>
                 <a href="config.html">⚙️ Config</a>
+                <a href="friends.html">👥 Friends</a>
                 <a href="chat.html" class="active">💬 Chat</a>
             </nav>
         </div>
@@ -424,61 +425,78 @@
 
     <script>
         const API_BASE = '/api';
-        let currentModelId = null;
+        let currentFriendId = null;
+        let currentConnectionId = null;
         let isLoading = false;
 
-        const modelSelect = document.getElementById('model-select');
+        const friendSelect = document.getElementById('friend-select');
         const messagesContainer = document.getElementById('messages');
         const chatForm = document.getElementById('chat-form');
         const messageInput = document.getElementById('message-input');
         const sendBtn = document.getElementById('send-btn');
         const errorContainer = document.getElementById('error-container');
 
-        // Load available models
-        async function loadModels() {
+        // Load available friends and connections
+        async function loadData() {
             try {
-                const response = await fetch(`${API_BASE}/connections`);
-                if (!response.ok) throw new Error('Failed to load models');
+                const [friendsRes, connectionsRes] = await Promise.all([
+                    fetch(`${API_BASE}/friends`),
+                    fetch(`${API_BASE}/connections`)
+                ]);
                 
-                const models = await response.json();
+                if (!friendsRes.ok) throw new Error('Failed to load friends');
+                if (!connectionsRes.ok) throw new Error('Failed to load connections');
                 
-                if (models.length === 0) {
-                    showToast('No LLM connections configured', true);
+                const friends = await friendsRes.json();
+                const connections = await connectionsRes.json();
+                
+                if (connections.length === 0) {
+                    showToast('No LLM connections configured. Add one in Config.', true);
                     return;
                 }
 
-                populateModelSelect(models);
+                // Store first connection as default
+                currentConnectionId = connections[0].id;
+
+                populateFriendSelect(friends);
                 
-                // Default to first available model
-                if (!currentModelId) {
-                    currentModelId = models[0].id;
-                    modelSelect.value = currentModelId;
+                // Default to default friend or first available
+                if (!currentFriendId && friends.length > 0) {
+                    const defaultFriend = friends.find(f => f.isDefault) || friends[0];
+                    currentFriendId = defaultFriend.id;
+                    friendSelect.value = currentFriendId;
                 }
             } catch (error) {
-                console.error('Error loading models:', error);
-                showToast('Failed to load models', true);
+                console.error('Error loading data:', error);
+                showToast(error.message, true);
             }
         }
 
-        function populateModelSelect(models) {
-            modelSelect.innerHTML = models.map(model => 
-                `<option value="${model.id}">${escapeHtml(model.name)} (${escapeHtml(model.model)})</option>`
+        function populateFriendSelect(friends) {
+            if (friends.length === 0) {
+                friendSelect.innerHTML = '<option value="">No friends - create one</option>';
+                return;
+            }
+            
+            friendSelect.innerHTML = friends.map(friend =>
+                `<option value="${friend.id}">${escapeHtml(friend.name)} ${friend.isDefault ? '(default)' : ''}</option>`
             ).join('');
             
-            if (currentModelId) {
-                modelSelect.value = currentModelId;
+            if (currentFriendId) {
+                friendSelect.value = currentFriendId;
             }
         }
 
-        // Handle model selection change
-        modelSelect.addEventListener('change', (e) => {
-            currentModelId = e.target.value;
-            // Clear messages when switching models
+        // Handle friend selection change
+        friendSelect.addEventListener('change', (e) => {
+            currentFriendId = e.target.value;
+            const friendName = e.target.options[e.target.selectedIndex].text.split(' (')[0];
+            // Clear messages when switching friends
             messagesContainer.innerHTML = `
                 <div class="empty-state">
                     <div class="empty-state-icon">💬</div>
                     <h3>Start a Conversation</h3>
-                    <p>Type a message below to begin chatting with ${escapeHtml(e.target.options[e.target.selectedIndex].text)}</p>
+                    <p>Type a message below to begin chatting with ${escapeHtml(friendName)}</p>
                 </div>
             `;
         });
@@ -504,8 +522,8 @@
             const message = messageInput.value.trim();
             if (!message || isLoading) return;
 
-            if (!currentModelId) {
-                showToast('Please select a model first', true);
+            if (!currentConnectionId) {
+                showToast('No LLM connection available. Please configure one first.', true);
                 return;
             }
 
@@ -521,13 +539,20 @@
             clearError();
 
             try {
+                const requestBody = {
+                    connectionId: currentConnectionId,
+                    message: message
+                };
+                
+                // Include friend ID if selected
+                if (currentFriendId) {
+                    requestBody.friendId = currentFriendId;
+                }
+
                 const response = await fetch(`${API_BASE}/chat`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        connectionId: currentModelId,
-                        message: message
-                    })
+                    body: JSON.stringify(requestBody)
                 });
 
                 if (!response.ok) {
@@ -652,8 +677,8 @@
             setTimeout(() => toast.remove(), 3000);
         }
 
-        // Load models on page load
-        loadModels();
+        // Load data on page load
+        loadData();
     </script>
 </body>
 </html>
