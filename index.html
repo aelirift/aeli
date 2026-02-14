@@ -15,15 +15,70 @@
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
             min-height: 100vh;
+            color: white;
+        }
+
+        header {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 1rem 2rem;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        }
+
+        .header-content {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .logo {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #667eea;
+            text-decoration: none;
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        .nav-links a {
+            color: #555;
+            text-decoration: none;
+            padding: 0.5rem 1rem;
+            border-radius: 20px;
+            transition: all 0.3s;
+        }
+
+        .nav-links a:hover {
+            background: rgba(102, 126, 234, 0.1);
+            color: #667eea;
+        }
+
+        .nav-links a.active {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        main {
             display: flex;
             justify-content: center;
             align-items: center;
-            color: white;
+            min-height: calc(100vh - 80px);
+            padding: 2rem;
         }
 
         .container {
             text-align: center;
-            padding: 2rem;
+            max-width: 600px;
+        }
+
+        .logo-icon {
+            font-size: 5rem;
+            margin-bottom: 1rem;
+            animation: fadeInUp 1s ease-out;
         }
 
         h1 {
@@ -51,6 +106,7 @@
             font-size: 1.1rem;
             transition: transform 0.3s, box-shadow 0.3s;
             animation: fadeInUp 1s ease-out 0.6s both;
+            margin: 0 0.5rem;
         }
 
         .btn:hover {
@@ -69,22 +125,42 @@
             }
         }
 
-        .logo {
-            font-size: 5rem;
-            margin-bottom: 1rem;
-            animation: fadeInUp 1s ease-out;
+        @media (max-width: 600px) {
+            h1 {
+                font-size: 2.5rem;
+            }
+            
+            p {
+                font-size: 1.2rem;
+            }
+
+            .header-content {
+                flex-direction: column;
+                gap: 1rem;
+            }
         }
     </style>
 </head>
 <body>
-    <div class="container">
-        <div class="logo">🤖</div>
-        <h1>Welcome to Aeli.AI</h1>
-        <p>Your intelligent AI companion for the future</p>
-        <div style="display: flex; gap: 1rem; justify-content: center;">
+    <header>
+        <div class="header-content">
+            <a href="index.html" class="logo">🤖 Aeli.AI</a>
+            <nav class="nav-links">
+                <a href="index.html" class="active">🏠 Home</a>
+                <a href="config.html">⚙️ Config</a>
+                <a href="chat.html">💬 Chat</a>
+            </nav>
+        </div>
+    </header>
+
+    <main>
+        <div class="container">
+            <div class="logo-icon">🤖</div>
+            <h1>Welcome to Aeli.AI</h1>
+            <p>Your intelligent AI companion for the future</p>
             <a href="config.html" class="btn">⚙️ Configure</a>
             <a href="chat.html" class="btn">💬 Chat Now</a>
         </div>
-    </div>
+    </main>
 </body>
 </html>

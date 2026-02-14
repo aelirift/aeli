@@ -15,47 +15,72 @@
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
             min-height: 100vh;
-            padding: 2rem;
             color: #333;
         }
 
-        .container {
-            max-width: 900px;
-            margin: 0 auto;
+        header {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 1rem 2rem;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
         }
 
-        header {
+        .header-content {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .logo {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #667eea;
+            text-decoration: none;
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        .nav-links a {
+            color: #555;
+            text-decoration: none;
+            padding: 0.5rem 1rem;
+            border-radius: 20px;
+            transition: all 0.3s;
+        }
+
+        .nav-links a:hover {
+            background: rgba(102, 126, 234, 0.1);
+            color: #667eea;
+        }
+
+        .nav-links a.active {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        main {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+
+        .page-title {
             text-align: center;
             margin-bottom: 2rem;
             color: white;
         }
 
-        header h1 {
-            font-size: 2.5rem;
+        .page-title h1 {
+            font-size: 2rem;
             margin-bottom: 0.5rem;
         }
 
-        header p {
+        .page-title p {
             opacity: 0.9;
-        }
-
-        .nav {
-            text-align: center;
-            margin-bottom: 2rem;
-        }
-
-        .nav a {
-            color: white;
-            text-decoration: none;
-            padding: 0.5rem 1rem;
-            background: rgba(255, 255, 255, 0.2);
-            border-radius: 20px;
-            margin: 0 0.5rem;
-            transition: background 0.3s;
-        }
-
-        .nav a:hover {
-            background: rgba(255, 255, 255, 0.3);
         }
 
         .card {
@@ -340,20 +365,30 @@
             .connection-details {
                 grid-template-columns: 1fr;
             }
+            
+            .header-content {
+                flex-direction: column;
+                gap: 1rem;
+            }
         }
     </style>
 </head>
 <body>
-    <div class="container">
-        <header>
+    <header>
+        <div class="header-content">
+            <a href="index.html" class="logo">🤖 Aeli.AI</a>
+            <nav class="nav-links">
+                <a href="index.html">🏠 Home</a>
+                <a href="config.html" class="active">⚙️ Config</a>
+                <a href="chat.html">💬 Chat</a>
+            </nav>
+        </div>
+    </header>
+
+    <main>
+        <div class="page-title">
             <h1>⚙️ LLM Configuration</h1>
             <p>Manage your AI model connections</p>
-        </header>
-
-        <div class="nav">
-            <a href="index.html">🏠 Home</a>
-            <a href="config.html">⚙️ Config</a>
-            <a href="chat.html">💬 Chat</a>
         </div>
 
         <!-- Add/Edit Form -->
@@ -400,7 +435,7 @@
                 <!-- Connections will be loaded here -->
             </div>
         </div>
-    </div>
+    </main>
 
     <script>
         // API Base URL

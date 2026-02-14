@@ -184,6 +184,15 @@ app.post('/api/chat', async (req, res) => {
             }
 
             try {
+                // Ensure URL has the chat completions endpoint
+                let apiUrl = connection.url;
+                if (!apiUrl.includes('/chat/completions')) {
+                    // Remove trailing slash if present
+                    apiUrl = apiUrl.replace(/\/$/, '');
+                    // Add the completions endpoint
+                    apiUrl = `${apiUrl}/chat/completions`;
+                }
+
                 // Build request body based on common LLM API formats
                 const requestBody = {
                     model: connection.model,
@@ -195,7 +204,7 @@ app.post('/api/chat', async (req, res) => {
                 };
 
                 // Make request to the LLM API
-                const response = await fetch(connection.url, {
+                const response = await fetch(apiUrl, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
