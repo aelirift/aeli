@@ -321,31 +321,6 @@
             }
         }
 
-        .no-models {
-            text-align: center;
-            padding: 4rem 2rem;
-            background: white;
-            border-radius: 16px;
-            margin: 2rem auto;
-            max-width: 500px;
-            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
-        }
-
-        .no-models-icon {
-            font-size: 4rem;
-            margin-bottom: 1rem;
-        }
-
-        .no-models h2 {
-            color: #667eea;
-            margin-bottom: 1rem;
-        }
-
-        .no-models p {
-            color: #666;
-            margin-bottom: 1.5rem;
-        }
-
         .btn {
             padding: 0.8rem 2rem;
             border: none;
@@ -419,14 +394,7 @@
     </header>
 
     <main>
-        <div id="no-models-message" class="no-models hidden">
-            <div class="no-models-icon">🔌</div>
-            <h2>No LLM Connections</h2>
-            <p>You need to configure at least one LLM connection before you can start chatting.</p>
-            <a href="config.html" class="btn">⚙️ Add Connection</a>
-        </div>
-
-        <div id="chat-interface" class="chat-container hidden">
+        <div id="chat-interface" class="chat-container">
             <div id="messages" class="messages">
                 <div class="empty-state">
                     <div class="empty-state-icon">💬</div>
@@ -460,8 +428,6 @@
         let isLoading = false;
 
         const modelSelect = document.getElementById('model-select');
-        const chatInterface = document.getElementById('chat-interface');
-        const noModelsMessage = document.getElementById('no-models-message');
         const messagesContainer = document.getElementById('messages');
         const chatForm = document.getElementById('chat-form');
         const messageInput = document.getElementById('message-input');
@@ -477,11 +443,10 @@
                 const models = await response.json();
                 
                 if (models.length === 0) {
-                    showNoModelsState();
+                    showToast('No LLM connections configured', true);
                     return;
                 }
 
-                showChatInterface();
                 populateModelSelect(models);
                 
                 // Default to first available model
@@ -493,16 +458,6 @@
                 console.error('Error loading models:', error);
                 showToast('Failed to load models', true);
             }
-        }
-
-        function showNoModelsState() {
-            noModelsMessage.classList.remove('hidden');
-            chatInterface.classList.add('hidden');
-        }
-
-        function showChatInterface() {
-            noModelsMessage.classList.add('hidden');
-            chatInterface.classList.remove('hidden');
         }
 
         function populateModelSelect(models) {
