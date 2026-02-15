@@ -99,27 +99,37 @@ function backfillSignatures() {
         const hasSignatureColumn = columns.some(col => col.name === 'signature');
         
         if (!hasSignatureColumn) {
-            // Add signature column if it doesn't exist
+            console.log('Signature column not found, adding it...');
+            // Add signature column if it doesn't exist - use try/catch for safety
             db.run('ALTER TABLE friends ADD COLUMN signature TEXT', (err) => {
                 if (err) {
-                    console.error('Error adding signature column:', err);
-                    return;
+                    // Column might already exist due to race condition
+                    console.log('Signature column may already exist, proceeding...');
+                } else {
+                    console.log('Added signature column to friends table');
                 }
-                console.log('Added signature column to friends table');
                 generateSignaturesForExistingFriends();
             });
         } else {
+            console.log('Signature column already exists');
             generateSignaturesForExistingFriends();
         }
     });
 }
 
 function generateSignaturesForExistingFriends() {
-    db.all('SELECT id, name, persona FROM friends WHERE signature IS NULL', [], (err, rows) => {
+    db.all('SELECT id, name, persona FROM friends WHERE signature IS NULL OR signature = ""', [], (err, rows) => {
         if (err) {
             console.error('Error checking for friends without signatures:', err);
             return;
         }
+        
+        if (rows.length === 0) {
+            console.log('All friends have signatures');
+            return;
+        }
+        
+        console.log(`Generating signatures for ${rows.length} friends...`);
         
         rows.forEach(friend => {
             const signature = generateSignature(friend.persona, friend.name);
@@ -458,9 +468,10 @@ app.post('/api/chat', async (req, res) => {
                 // Get friend persona if friendId is provided
                 let systemPrompt = 'You are a helpful AI assistant.';
                 let friendName = 'AI';
+                let friend = null;
                 
                 if (friendId) {
-                    const friend = await new Promise((resolve, reject) => {
+                    friend = await new Promise((resolve, reject) => {
                         db.get('SELECT * FROM friends WHERE id = ?', [friendId], (err, row) => {
                             if (err) reject(err);
                             else resolve(row);
