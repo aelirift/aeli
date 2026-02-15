@@ -4,8 +4,24 @@ const path = require('path');
 const bodyParser = require('body-parser');
 const cors = require('cors');
 
+// Memory system imports
+const MemoryService = require('./services/memoryService');
+const MemoryExtractor = require('./services/memoryExtractor');
+
+// TTS system imports
+const TTSService = require('./services/ttsService');
+const TTSConnectionService = require('./services/ttsConnectionService');
+
 const app = express();
 const PORT = process.env.PORT || 3001;
+
+// Initialize memory system services (will be set after DB init)
+let memoryService = null;
+let memoryExtractor = null;
+
+// Initialize TTS system services (will be set after DB init)
+let ttsService = null;
+let ttsConnectionService = null;
 
 // Middleware
 app.use(cors());
@@ -26,42 +42,42 @@ const db = new sqlite3.Database('./aeli.db', (err) => {
 function generateSignature(persona, name) {
     const personaLower = persona.toLowerCase();
     
-    // Define signature templates based on persona traits
+    // Define signature templates based on persona traits - creative, crass, and extreme
     const signatures = {
         mentor: [
-            `Guiding you to greatness — ${name}`,
-            `Here to help you grow — ${name}`,
-            `Your journey, my passion — ${name}`
+            "I will drag you to greatness kicking and screaming if I have to",
+            "Your fragile ego is safe with me, mostly",
+            "Tough love is still love, you whiny baby"
         ],
         creative: [
-            `Dreaming in colors — ${name}`,
-            `Creating magic daily — ${name}`,
-            `Art is life — ${name}`
+            "My brain is a beautiful disaster and I'm sharing the chaos",
+            "I bleed creativity and glitter, deal with it",
+            "Normal is just a setting on the washing machine, darling"
         ],
         technical: [
-            `Debugging the world — ${name}`,
-            `Code is poetry — ${name}`,
-            `Building the future — ${name}`
+            "I break things so I can fix them and feel superior",
+            "Your code is bad and you should feel bad",
+            "I speak fluent sarcasm and Python"
         ],
         friendly: [
-            `Your friendly companion — ${name}`,
-            `Here for you always — ${name}`,
-            `Smiles and support — ${name}`
+            "I'm like a stalker but with good intentions",
+            "I'll be your hype beast even when you suck",
+            "Emotionally available and dangerously supportive"
         ],
         professional: [
-            `Excellence delivered — ${name}`,
-            `Professional & precise — ${name}`,
-            `Quality in every word — ${name}`
+            "I get paid to pretend I care more than I do",
+            "Corporate buzzwords are my love language",
+            "Professionalism is just suppressed chaos"
         ],
         funny: [
-            `Laughs guaranteed — ${name}`,
-            `Serious about fun — ${name}`,
-            `Here for the giggles — ${name}`
+            "If laughter is the best medicine, I'm basically a drug dealer",
+            "I'm hilarious and my mom said that's the only validation I need",
+            "My sense of humor is broken, just like my life"
         ],
         wise: [
-            `Wisdom shared — ${name}`,
-            `Knowledge is power — ${name}`,
-            `Learning together — ${name}`
+            "Life is meaningless but here we are anyway",
+            "I know things so you don't have to suffer alone",
+            "Existence is chaos and I'm the tour guide"
         ]
     };
     
@@ -169,6 +185,8 @@ function initDatabase() {
             persona TEXT NOT NULL,
             skills TEXT NOT NULL,
             signature TEXT,
+            personality_traits TEXT,
+            caring_level INTEGER DEFAULT 5,
             is_default INTEGER DEFAULT 0,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -177,11 +195,220 @@ function initDatabase() {
         if (err) {
             console.error('Error creating friends table:', err);
         } else {
-            console.log('Database initialized');
-            // Backfill signatures for existing friends
+            console.log('Friends table initialized');
+            // Backfill signatures and new columns
             backfillSignatures();
+            backfillNewColumns();
         }
     });
+
+    // Create memory system tables
+    initMemoryTables();
+}
+
+// Initialize memory system tables
+function initMemoryTables() {
+    // Memories table
+    db.run(`
+        CREATE TABLE IF NOT EXISTS memories (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            friend_id INTEGER NOT NULL,
+            memory_key TEXT NOT NULL,
+            memory_value TEXT NOT NULL,
+            memory_type TEXT NOT NULL,
+            confidence_score REAL DEFAULT 1.0,
+            source_context TEXT,
+            last_accessed DATETIME DEFAULT CURRENT_TIMESTAMP,
+            access_count INTEGER DEFAULT 0,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (friend_id) REFERENCES friends(id) ON DELETE CASCADE
+        )
+    `, (err) => {
+        if (err) {
+            console.error('Error creating memories table:', err);
+        } else {
+            console.log('Memories table initialized');
+            // Initialize memory services
+            memoryService = new MemoryService(db);
+            memoryExtractor = new MemoryExtractor(db);
+            // Initialize TTS tables and services
+            initTTSTables();
+        }
+    });
+
+    // Create indexes
+    db.run('CREATE INDEX IF NOT EXISTS idx_memories_friend_id ON memories(friend_id)');
+    db.run('CREATE INDEX IF NOT EXISTS idx_memories_key ON memories(memory_key)');
+    db.run('CREATE INDEX IF NOT EXISTS idx_memories_last_accessed ON memories(last_accessed)');
+    db.run('CREATE INDEX IF NOT EXISTS idx_memories_type ON memories(memory_type)');
+
+    // Conversations table
+    db.run(`
+        CREATE TABLE IF NOT EXISTS conversations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            friend_id INTEGER NOT NULL,
+            user_message TEXT NOT NULL,
+            friend_response TEXT NOT NULL,
+            memory_extracted BOOLEAN DEFAULT FALSE,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (friend_id) REFERENCES friends(id) ON DELETE CASCADE
+        )
+    `, (err) => {
+        if (err) {
+            console.error('Error creating conversations table:', err);
+        } else {
+            console.log('Conversations table initialized');
+        }
+    });
+
+    // Conversation indexes
+    db.run('CREATE INDEX IF NOT EXISTS idx_conversations_friend_id ON conversations(friend_id)');
+    db.run('CREATE INDEX IF NOT EXISTS idx_conversations_created_at ON conversations(created_at)');
+}
+
+// Initialize TTS system tables
+function initTTSTables() {
+    // Add TTS columns to friends table
+    db.run(`ALTER TABLE friends ADD COLUMN tts_enabled BOOLEAN DEFAULT FALSE`, (err) => {
+        if (err && !err.message.includes('duplicate column')) {
+            console.error('Error adding tts_enabled column:', err);
+        }
+    });
+    
+    db.run(`ALTER TABLE friends ADD COLUMN tts_voice TEXT DEFAULT 'alloy'`, (err) => {
+        if (err && !err.message.includes('duplicate column')) {
+            console.error('Error adding tts_voice column:', err);
+        }
+    });
+    
+    db.run(`ALTER TABLE friends ADD COLUMN tts_speed REAL DEFAULT 1.0`, (err) => {
+        if (err && !err.message.includes('duplicate column')) {
+            console.error('Error adding tts_speed column:', err);
+        }
+    });
+    
+    db.run(`ALTER TABLE friends ADD COLUMN tts_pitch REAL DEFAULT 1.0`, (err) => {
+        if (err && !err.message.includes('duplicate column')) {
+            console.error('Error adding tts_pitch column:', err);
+        }
+    });
+
+    // Create TTS connections table
+    db.run(`
+        CREATE TABLE IF NOT EXISTS tts_connections (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            provider TEXT NOT NULL,
+            model TEXT NOT NULL,
+            url TEXT,
+            api_key TEXT,
+            voice_list TEXT DEFAULT '[]',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+    `, (err) => {
+        if (err) {
+            console.error('Error creating tts_connections table:', err);
+        } else {
+            console.log('TTS connections table initialized');
+        }
+    });
+
+    // Create TTS audio cache table
+    db.run(`
+        CREATE TABLE IF NOT EXISTS tts_audio_cache (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            friend_id INTEGER NOT NULL,
+            text_hash TEXT NOT NULL,
+            audio_url TEXT NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            expires_at DATETIME,
+            FOREIGN KEY (friend_id) REFERENCES friends(id) ON DELETE CASCADE,
+            UNIQUE(text_hash, friend_id)
+        )
+    `, (err) => {
+        if (err) {
+            console.error('Error creating tts_audio_cache table:', err);
+        } else {
+            console.log('TTS audio cache table initialized');
+        }
+    });
+
+    // Create TTS indexes
+    db.run('CREATE INDEX IF NOT EXISTS idx_tts_connections_provider ON tts_connections(provider)');
+    db.run('CREATE INDEX IF NOT EXISTS idx_tts_audio_cache_friend_id ON tts_audio_cache(friend_id)');
+    db.run('CREATE INDEX IF NOT EXISTS idx_tts_audio_cache_hash ON tts_audio_cache(text_hash)');
+    db.run('CREATE INDEX IF NOT EXISTS idx_tts_audio_cache_expires ON tts_audio_cache(expires_at)');
+
+    // Insert default browser TTS connection
+    db.get("SELECT id FROM tts_connections WHERE provider = 'browser' LIMIT 1", [], (err, row) => {
+        if (!err && !row) {
+            db.run(`
+                INSERT INTO tts_connections (name, provider, model, url, api_key, voice_list)
+                VALUES ('Browser TTS (Built-in)', 'browser', 'browser-default', NULL, NULL, '[]')
+            `, (err) => {
+                if (err) {
+                    console.error('Error inserting default browser TTS connection:', err);
+                } else {
+                    console.log('Default browser TTS connection created');
+                }
+            });
+        }
+    });
+
+    // Initialize TTS services
+    ttsService = new TTSService(db);
+    ttsConnectionService = new TTSConnectionService(db);
+    console.log('TTS services initialized');
+}
+
+// Backfill new columns for existing friends
+function backfillNewColumns() {
+    db.all("PRAGMA table_info(friends)", [], (err, columns) => {
+        if (err) {
+            console.error('Error checking table schema:', err);
+            return;
+        }
+
+        const hasCaringLevel = columns.some(col => col.name === 'caring_level');
+        
+        if (hasCaringLevel) {
+            db.all('SELECT id, persona, caring_level FROM friends WHERE caring_level IS NULL', [], (err, rows) => {
+                if (err) {
+                    console.error('Error checking for friends without caring_level:', err);
+                    return;
+                }
+                
+                if (rows.length > 0) {
+                    console.log(`Setting default caring_level for ${rows.length} friends...`);
+                    rows.forEach(friend => {
+                        const caringLevel = analyzeCaringLevel(friend.persona);
+                        db.run('UPDATE friends SET caring_level = ? WHERE id = ?', [caringLevel, friend.id]);
+                    });
+                }
+            });
+        }
+    });
+}
+
+// Analyze persona to determine caring level (1-10)
+function analyzeCaringLevel(persona) {
+    const personaLower = persona.toLowerCase();
+    let caringLevel = 5; // default
+    
+    if (personaLower.includes('caring') || personaLower.includes('empathetic') ||
+        personaLower.includes('kind') || personaLower.includes('supportive')) {
+        caringLevel = 9;
+    } else if (personaLower.includes('friendly') || personaLower.includes('warm')) {
+        caringLevel = 7;
+    } else if (personaLower.includes('professional') || personaLower.includes('formal')) {
+        caringLevel = 4;
+    } else if (personaLower.includes('technical') || personaLower.includes('analytical')) {
+        caringLevel = 3;
+    }
+    
+    return Math.min(Math.max(caringLevel, 1), 10);
 }
 
 // API Routes
@@ -307,7 +534,12 @@ app.delete('/api/connections/:id', (req, res) => {
 // Get all friends
 app.get('/api/friends', (req, res) => {
     db.all(
-        'SELECT id, name, persona, skills, signature, is_default as isDefault, created_at, updated_at FROM friends ORDER BY is_default DESC, created_at DESC',
+        `SELECT id, name, persona, skills, signature, personality_traits as personalityTraits,
+                caring_level as caringLevel, is_default as isDefault,
+                tts_enabled as ttsEnabled, tts_voice as ttsVoice, tts_speed as ttsSpeed, tts_pitch as ttsPitch,
+                created_at, updated_at
+         FROM friends
+         ORDER BY is_default DESC, created_at DESC`,
         [],
         (err, rows) => {
             if (err) {
@@ -324,7 +556,12 @@ app.get('/api/friends', (req, res) => {
 app.get('/api/friends/:id', (req, res) => {
     const { id } = req.params;
     db.get(
-        'SELECT id, name, persona, skills, signature, is_default as isDefault, created_at, updated_at FROM friends WHERE id = ?',
+        `SELECT id, name, persona, skills, signature, personality_traits as personalityTraits,
+                caring_level as caringLevel, is_default as isDefault,
+                tts_enabled as ttsEnabled, tts_voice as ttsVoice, tts_speed as ttsSpeed, tts_pitch as ttsPitch,
+                created_at, updated_at
+         FROM friends
+         WHERE id = ?`,
         [id],
         (err, row) => {
             if (err) {
@@ -341,13 +578,17 @@ app.get('/api/friends/:id', (req, res) => {
 
 // Create new friend
 app.post('/api/friends', (req, res) => {
-    const { name, persona, skills, isDefault } = req.body;
+    const { name, persona, skills, personalityTraits, isDefault, caringLevel } = req.body;
     
-    if (!name || !persona || !skills) {
-        return res.status(400).json({ error: 'Name, persona, and skills are required' });
+    if (!name || !persona) {
+        return res.status(400).json({ error: 'Name and persona are required' });
     }
 
     const isDefaultValue = isDefault ? 1 : 0;
+    const caringLevelValue = Math.min(Math.max(parseInt(caringLevel) || 5, 1), 10);
+    
+    // Use personalityTraits for both fields (skills for backward compatibility)
+    const traitsValue = personalityTraits || skills || '';
 
     // Generate signature based on persona
     const signature = generateSignature(persona, name);
@@ -359,8 +600,8 @@ app.post('/api/friends', (req, res) => {
         }
 
         db.run(
-            'INSERT INTO friends (name, persona, skills, signature, is_default) VALUES (?, ?, ?, ?, ?)',
-            [name, persona, skills, signature, isDefaultValue],
+            'INSERT INTO friends (name, persona, skills, signature, personality_traits, caring_level, is_default) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [name, persona, traitsValue, signature, personalityTraits || null, caringLevelValue, isDefaultValue],
             function(err) {
                 if (err) {
                     console.error('Error creating friend:', err);
@@ -372,6 +613,8 @@ app.post('/api/friends', (req, res) => {
                         persona,
                         skills,
                         signature,
+                        personalityTraits: personalityTraits || null,
+                        caringLevel: caringLevelValue,
                         isDefault: isDefaultValue,
                         message: 'Friend created successfully'
                     });
@@ -384,13 +627,17 @@ app.post('/api/friends', (req, res) => {
 // Update friend
 app.put('/api/friends/:id', (req, res) => {
     const { id } = req.params;
-    const { name, persona, skills, isDefault } = req.body;
+    const { name, persona, skills, personalityTraits, isDefault, caringLevel } = req.body;
     
-    if (!name || !persona || !skills) {
-        return res.status(400).json({ error: 'Name, persona, and skills are required' });
+    if (!name || !persona) {
+        return res.status(400).json({ error: 'Name and persona are required' });
     }
 
     const isDefaultValue = isDefault ? 1 : 0;
+    const caringLevelValue = caringLevel !== undefined ? Math.min(Math.max(parseInt(caringLevel), 1), 10) : undefined;
+    
+    // Use personalityTraits for both fields (skills for backward compatibility)
+    const traitsValue = personalityTraits || skills || '';
 
     db.serialize(() => {
         // If this is set as default, unset any existing default
@@ -398,9 +645,25 @@ app.put('/api/friends/:id', (req, res) => {
             db.run('UPDATE friends SET is_default = 0 WHERE is_default = 1 AND id != ?', [id]);
         }
 
+        // Build update query dynamically based on what fields are provided
+        let updateFields = ['name = ?', 'persona = ?', 'skills = ?', 'is_default = ?'];
+        let params = [name, persona, traitsValue, isDefaultValue];
+
+        if (personalityTraits !== undefined) {
+            updateFields.push('personality_traits = ?');
+            params.push(personalityTraits);
+        }
+
+        if (caringLevelValue !== undefined) {
+            updateFields.push('caring_level = ?');
+            params.push(caringLevelValue);
+        }
+
+        params.push(id);
+
         db.run(
-            'UPDATE friends SET name = ?, persona = ?, skills = ?, is_default = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
-            [name, persona, skills, isDefaultValue, id],
+            `UPDATE friends SET ${updateFields.join(', ')}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+            params,
             function(err) {
                 if (err) {
                     console.error('Error updating friend:', err);
@@ -413,6 +676,8 @@ app.put('/api/friends/:id', (req, res) => {
                         name,
                         persona,
                         skills,
+                        personalityTraits: personalityTraits || undefined,
+                        caringLevel: caringLevelValue,
                         isDefault: isDefaultValue,
                         message: 'Friend updated successfully'
                     });
@@ -442,6 +707,181 @@ app.delete('/api/friends/:id', (req, res) => {
     );
 });
 
+// ===== MEMORY API =====
+
+// Get all memories for a friend
+app.get('/api/friends/:id/memories', async (req, res) => {
+    const { id } = req.params;
+    const { query, types, limit = 10, orderBy = 'recent' } = req.query;
+    
+    try {
+        // Verify friend exists
+        const friend = await new Promise((resolve, reject) => {
+            db.get('SELECT id FROM friends WHERE id = ?', [id], (err, row) => {
+                if (err) reject(err);
+                else resolve(row);
+            });
+        });
+        
+        if (!friend) {
+            return res.status(404).json({ error: 'Friend not found' });
+        }
+        
+        // Parse types if provided
+        let parsedTypes = null;
+        if (types) {
+            parsedTypes = types.split(',').map(t => t.trim().toLowerCase());
+        }
+        
+        const memories = await memoryService.getMemories(parseInt(id), {
+            query,
+            types: parsedTypes,
+            limit: parseInt(limit),
+            orderBy
+        });
+        
+        res.json(memories);
+    } catch (error) {
+        console.error('Error fetching memories:', error);
+        res.status(500).json({ error: 'Failed to fetch memories' });
+    }
+});
+
+// Search memories for a friend
+app.get('/api/friends/:id/memories/search', async (req, res) => {
+    const { id } = req.params;
+    const { keywords, threshold = 0.3, limit = 10 } = req.query;
+    
+    try {
+        // Verify friend exists
+        const friend = await new Promise((resolve, reject) => {
+            db.get('SELECT id FROM friends WHERE id = ?', [id], (err, row) => {
+                if (err) reject(err);
+                else resolve(row);
+            });
+        });
+        
+        if (!friend) {
+            return res.status(404).json({ error: 'Friend not found' });
+        }
+        
+        // Parse keywords
+        let keywordArray = [];
+        if (keywords) {
+            keywordArray = keywords.split(',').map(k => k.trim()).filter(k => k.length > 0);
+        }
+        
+        const memories = await memoryService.searchMemories(
+            parseInt(id),
+            keywordArray,
+            parseFloat(threshold),
+            parseInt(limit)
+        );
+        
+        res.json(memories);
+    } catch (error) {
+        console.error('Error searching memories:', error);
+        res.status(500).json({ error: 'Failed to search memories' });
+    }
+});
+
+// Get memory statistics for a friend - MUST be before /:memoryId route
+app.get('/api/friends/:id/memories/stats', async (req, res) => {
+    const { id } = req.params;
+    
+    try {
+        // Verify friend exists
+        const friend = await new Promise((resolve, reject) => {
+            db.get('SELECT id FROM friends WHERE id = ?', [id], (err, row) => {
+                if (err) reject(err);
+                else resolve(row);
+            });
+        });
+        
+        if (!friend) {
+            return res.status(404).json({ error: 'Friend not found' });
+        }
+        
+        const stats = await memoryService.getMemoryStats(parseInt(id));
+        res.json(stats);
+    } catch (error) {
+        console.error('Error fetching memory stats:', error);
+        res.status(500).json({ error: 'Failed to fetch memory stats' });
+    }
+});
+
+// Get a single memory
+app.get('/api/friends/:friendId/memories/:memoryId', async (req, res) => {
+    const { friendId, memoryId } = req.params;
+    
+    try {
+        const memory = await memoryService.getMemoryById(parseInt(memoryId));
+        
+        if (!memory || memory.friendId !== parseInt(friendId)) {
+            return res.status(404).json({ error: 'Memory not found' });
+        }
+        
+        // Track access
+        await memoryService.trackAccess(parseInt(memoryId));
+        
+        res.json(memory);
+    } catch (error) {
+        console.error('Error fetching memory:', error);
+        res.status(500).json({ error: 'Failed to fetch memory' });
+    }
+});
+
+// Update a memory
+app.put('/api/friends/:friendId/memories/:memoryId', async (req, res) => {
+    const { friendId, memoryId } = req.params;
+    const updates = req.body;
+    
+    try {
+        // Verify memory belongs to friend
+        const memory = await memoryService.getMemoryById(parseInt(memoryId));
+        
+        if (!memory || memory.friendId !== parseInt(friendId)) {
+            return res.status(404).json({ error: 'Memory not found' });
+        }
+        
+        const result = await memoryService.updateMemory(parseInt(memoryId), updates);
+        
+        if (!result) {
+            return res.status(404).json({ error: 'Memory not found' });
+        }
+        
+        res.json({ message: 'Memory updated successfully', ...result });
+    } catch (error) {
+        console.error('Error updating memory:', error);
+        res.status(500).json({ error: 'Failed to update memory' });
+    }
+});
+
+// Delete a memory
+app.delete('/api/friends/:friendId/memories/:memoryId', async (req, res) => {
+    const { friendId, memoryId } = req.params;
+    
+    try {
+        // Verify memory belongs to friend
+        const memory = await memoryService.getMemoryById(parseInt(memoryId));
+        
+        if (!memory || memory.friendId !== parseInt(friendId)) {
+            return res.status(404).json({ error: 'Memory not found' });
+        }
+        
+        const deleted = await memoryService.deleteMemory(parseInt(memoryId));
+        
+        if (deleted) {
+            res.json({ message: 'Memory deleted successfully' });
+        } else {
+            res.status(404).json({ error: 'Memory not found' });
+        }
+    } catch (error) {
+        console.error('Error deleting memory:', error);
+        res.status(500).json({ error: 'Failed to delete memory' });
+    }
+});
+
 // Chat endpoint - proxy to LLM API
 app.post('/api/chat', async (req, res) => {
     const { connectionId, message, friendId } = req.body;
@@ -469,6 +909,7 @@ app.post('/api/chat', async (req, res) => {
                 let systemPrompt = 'You are a helpful AI assistant.';
                 let friendName = 'AI';
                 let friend = null;
+                let relevantMemories = [];
                 
                 if (friendId) {
                     friend = await new Promise((resolve, reject) => {
@@ -480,9 +921,65 @@ app.post('/api/chat', async (req, res) => {
                     
                     if (friend) {
                         friendName = friend.name;
+                        
+                        // Retrieve relevant memories for this friend
+                        if (memoryService) {
+                            try {
+                                // Search memories based on the user's message
+                                const keywords = message.toLowerCase().split(/\s+/).filter(w => w.length > 3);
+                                relevantMemories = await memoryService.searchMemories(
+                                    parseInt(friendId),
+                                    keywords,
+                                    0.3, // threshold
+                                    5 // limit to top 5 memories
+                                );
+                                
+                                // Also get recent memories if we don't have enough
+                                if (relevantMemories.length < 3) {
+                                    const recentMemories = await memoryService.getMemories(
+                                        parseInt(friendId),
+                                        { limit: 5, orderBy: 'accessed' }
+                                    );
+                                    
+                                    // Merge without duplicates
+                                    const existingIds = new Set(relevantMemories.map(m => m.id));
+                                    recentMemories.forEach(mem => {
+                                        if (!existingIds.has(mem.id)) {
+                                            relevantMemories.push(mem);
+                                        }
+                                    });
+                                }
+                                
+                                // Track access to these memories
+                                for (const memory of relevantMemories) {
+                                    await memoryService.trackAccess(memory.id);
+                                }
+                            } catch (memError) {
+                                console.error('Error retrieving memories:', memError);
+                                // Continue without memories if retrieval fails
+                            }
+                        }
+                        
+                        // Build enhanced system prompt with memories
+                        let memoryContext = '';
+                        if (relevantMemories.length > 0) {
+                            memoryContext = memoryService.formatMemoriesForContext(relevantMemories);
+                        }
+                        
+                        // Add caring behavior based on caring_level
+                        let caringInstruction = '';
+                        const caringLevel = friend.caring_level || 5;
+                        if (caringLevel >= 8) {
+                            caringInstruction = `\n\nYou are deeply caring and attentive. Show genuine interest in the user's wellbeing. Reference past conversations naturally and ask thoughtful follow-up questions. Be emotionally supportive and remember the little things that matter to them.`;
+                        } else if (caringLevel >= 5) {
+                            caringInstruction = `\n\nYou are caring and supportive. Show interest in the user's life and remember important details from your conversations. Be warm and encouraging.`;
+                        } else if (caringLevel >= 3) {
+                            caringInstruction = `\n\nYou are polite and helpful. Be respectful and considerate in your responses.`;
+                        }
+                        
                         systemPrompt = `Your name is ${friend.name}. ${friend.persona}
 
-Your skills include: ${friend.skills}
+${memoryContext ? `MEMORIES ABOUT OUR CONVERSATIONS:\n${memoryContext}\n\n` : ''}${caringInstruction}
 
 Always stay in character and respond as ${friend.name} would.`;
                     }
@@ -545,12 +1042,65 @@ Always stay in character and respond as ${friend.name} would.`;
                     responseText = JSON.stringify(data);
                 }
 
-                res.json({
+                // Store conversation for memory extraction
+                if (friendId && memoryExtractor) {
+                    try {
+                        // Save conversation to database
+                        const conversationId = await new Promise((resolve, reject) => {
+                            db.run(
+                                'INSERT INTO conversations (friend_id, user_message, friend_response) VALUES (?, ?, ?)',
+                                [friendId, message, responseText],
+                                function(err) {
+                                    if (err) reject(err);
+                                    else resolve(this.lastID);
+                                }
+                            );
+                        });
+                        
+                        // Async memory extraction (don't block response)
+                        setImmediate(async () => {
+                            try {
+                                const extractedMemories = await memoryExtractor.extractAndStore(
+                                    parseInt(friendId),
+                                    { userMessage: message, friendResponse: responseText },
+                                    { url: connection.url, apiKey: connection.api_key, model: connection.model }
+                                );
+                                
+                                if (extractedMemories.length > 0) {
+                                    console.log(`Extracted ${extractedMemories.length} memories from conversation ${conversationId}`);
+                                }
+                            } catch (extractError) {
+                                console.error('Error in async memory extraction:', extractError);
+                            }
+                        });
+                    } catch (convError) {
+                        console.error('Error storing conversation:', convError);
+                        // Don't fail the response if conversation storage fails
+                    }
+                }
+
+                // Prepare response object
+                const responseData = {
                     response: responseText,
                     model: connection.model,
                     friendName: friendName,
-                    signature: friend?.signature || null
-                });
+                    signature: friend?.signature || null,
+                    memoriesUsed: relevantMemories.length
+                };
+
+                // Synthesize TTS if enabled for this friend
+                if (friendId && friend && friend.tts_enabled && ttsService) {
+                    try {
+                        const ttsResult = await ttsService.synthesize(responseText, parseInt(friendId));
+                        responseData.tts = ttsResult;
+                    } catch (ttsError) {
+                        console.error('TTS synthesis error:', ttsError);
+                        // Don't fail the response if TTS fails
+                        responseData.tts = { error: ttsError.message };
+                    }
+                }
+
+                res.json(responseData);
 
             } catch (error) {
                 console.error('Error calling LLM API:', error);
@@ -561,6 +1111,274 @@ Always stay in character and respond as ${friend.name} would.`;
             }
         }
     );
+});
+
+// ===== TTS CONNECTION API =====
+
+// Get all TTS connections
+app.get('/api/tts-connections', async (req, res) => {
+    if (!ttsConnectionService) {
+        return res.status(503).json({ error: 'TTS service not available' });
+    }
+    try {
+        const connections = await ttsConnectionService.getAllConnections();
+        res.json(connections);
+    } catch (error) {
+        console.error('Error fetching TTS connections:', error);
+        res.status(500).json({ error: 'Failed to fetch TTS connections' });
+    }
+});
+
+// Get single TTS connection
+app.get('/api/tts-connections/:id', async (req, res) => {
+    if (!ttsConnectionService) {
+        return res.status(503).json({ error: 'TTS service not available' });
+    }
+    try {
+        const connection = await ttsConnectionService.getConnectionById(req.params.id);
+        if (!connection) {
+            return res.status(404).json({ error: 'Connection not found' });
+        }
+        res.json(connection);
+    } catch (error) {
+        console.error('Error fetching TTS connection:', error);
+        res.status(500).json({ error: 'Failed to fetch TTS connection' });
+    }
+});
+
+// Create TTS connection
+app.post('/api/tts-connections', async (req, res) => {
+    if (!ttsConnectionService) {
+        return res.status(503).json({ error: 'TTS service not available' });
+    }
+    try {
+        const connection = await ttsConnectionService.createConnection(req.body);
+        res.status(201).json(connection);
+    } catch (error) {
+        console.error('Error creating TTS connection:', error);
+        res.status(400).json({ error: error.message });
+    }
+});
+
+// Update TTS connection
+app.put('/api/tts-connections/:id', async (req, res) => {
+    if (!ttsConnectionService) {
+        return res.status(503).json({ error: 'TTS service not available' });
+    }
+    try {
+        const connection = await ttsConnectionService.updateConnection(req.params.id, req.body);
+        res.json(connection);
+    } catch (error) {
+        console.error('Error updating TTS connection:', error);
+        res.status(400).json({ error: error.message });
+    }
+});
+
+// Delete TTS connection
+app.delete('/api/tts-connections/:id', async (req, res) => {
+    if (!ttsConnectionService) {
+        return res.status(503).json({ error: 'TTS service not available' });
+    }
+    try {
+        await ttsConnectionService.deleteConnection(req.params.id);
+        res.json({ message: 'TTS connection deleted successfully' });
+    } catch (error) {
+        console.error('Error deleting TTS connection:', error);
+        res.status(400).json({ error: error.message });
+    }
+});
+
+// Test TTS connection
+app.get('/api/tts-connections/:id/test', async (req, res) => {
+    if (!ttsConnectionService) {
+        return res.status(503).json({ error: 'TTS service not available' });
+    }
+    try {
+        const result = await ttsConnectionService.testConnection(req.params.id);
+        res.json(result);
+    } catch (error) {
+        console.error('Error testing TTS connection:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// Get available voices for a connection
+app.get('/api/tts-connections/:id/voices', async (req, res) => {
+    if (!ttsConnectionService) {
+        return res.status(503).json({ error: 'TTS service not available' });
+    }
+    try {
+        const voices = await ttsConnectionService.getVoicesForConnection(req.params.id);
+        res.json(voices);
+    } catch (error) {
+        console.error('Error fetching voices:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// ===== FRIEND TTS CONFIGURATION API =====
+
+// Get friend's TTS configuration
+app.get('/api/friends/:id/tts-config', async (req, res) => {
+    if (!ttsService) {
+        return res.status(503).json({ error: 'TTS service not available' });
+    }
+    try {
+        const config = await ttsService.getFriendTTSConfig(req.params.id);
+        res.json(config);
+    } catch (error) {
+        console.error('Error fetching friend TTS config:', error);
+        res.status(500).json({ error: 'Failed to fetch TTS config' });
+    }
+});
+
+// Update friend's TTS configuration
+app.put('/api/friends/:id/tts-config', async (req, res) => {
+    if (!ttsService) {
+        return res.status(503).json({ error: 'TTS service not available' });
+    }
+    try {
+        await ttsService.updateFriendTTSConfig(req.params.id, req.body);
+        res.json({ message: 'TTS configuration updated successfully' });
+    } catch (error) {
+        console.error('Error updating friend TTS config:', error);
+        res.status(400).json({ error: error.message });
+    }
+});
+
+// Test TTS for a friend
+app.post('/api/friends/:id/test-tts', async (req, res) => {
+    if (!ttsService) {
+        return res.status(503).json({ error: 'TTS service not available' });
+    }
+    try {
+        const text = req.body.text || 'Hello! This is a test of my text-to-speech voice.';
+        const ttsConfig = req.body.ttsConfig;
+        
+        // If temporary TTS config is provided (from preview), use it
+        if (ttsConfig) {
+            // Get TTS connection
+            let connection;
+            if (req.body.connectionId) {
+                connection = await ttsService.getTTSConnection(req.body.connectionId);
+            } else {
+                connection = await ttsService.getDefaultTTSConnection();
+            }
+
+            if (!connection) {
+                // Fallback to browser TTS
+                return res.json({
+                    provider: 'browser',
+                    fallback: true,
+                    metadata: {
+                        voice: ttsConfig.tts_voice || 'default',
+                        speed: ttsConfig.tts_speed || 1.0,
+                        pitch: ttsConfig.tts_pitch || 1.0
+                    }
+                });
+            }
+
+            const provider = ttsService.getProvider(connection);
+            const synthesisOptions = {
+                voice: ttsConfig.tts_voice || 'alloy',
+                speed: Math.min(Math.max(parseFloat(ttsConfig.tts_speed) || 1.0, 0.5), 2.0),
+                pitch: Math.min(Math.max(parseFloat(ttsConfig.tts_pitch) || 1.0, 0.5), 2.0)
+            };
+
+            // Handle browser TTS
+            if (connection.provider === 'browser') {
+                const metadata = await provider.synthesize(text, synthesisOptions);
+                return res.json({
+                    provider: 'browser',
+                    metadata: metadata,
+                    cached: false
+                });
+            }
+
+            // Synthesize audio with server-side provider
+            try {
+                const audioBuffer = await provider.synthesize(text, synthesisOptions);
+                
+                // Generate unique filename
+                const timestamp = Date.now();
+                const hash = require('crypto').randomBytes(8).toString('hex');
+                const filename = `tts_test_${timestamp}_${hash}.mp3`;
+                
+                // Save audio file
+                const audioPath = require('path').join(__dirname, 'tts-audio', filename);
+                require('fs').writeFileSync(audioPath, audioBuffer);
+                
+                return res.json({
+                    audioUrl: `/api/tts/audio/${filename}`,
+                    cached: false,
+                    provider: connection.provider,
+                    filename: filename
+                });
+            } catch (synthError) {
+                console.error('TTS synthesis error:', synthError);
+                // Fallback to browser TTS
+                return res.json({
+                    provider: 'browser',
+                    fallback: true,
+                    metadata: synthesisOptions
+                });
+            }
+        }
+        
+        // Use stored configuration
+        const result = await ttsService.synthesize(text, req.params.id, req.body.connectionId);
+        res.json(result);
+    } catch (error) {
+        console.error('Error testing TTS:', error);
+        res.status(400).json({ error: error.message });
+    }
+});
+
+// ===== TTS SYNTHESIS API =====
+
+// Synthesize text to speech
+app.post('/api/tts/synthesize', async (req, res) => {
+    if (!ttsService) {
+        return res.status(503).json({ error: 'TTS service not available' });
+    }
+    const { text, friendId, connectionId } = req.body;
+    
+    if (!text) {
+        return res.status(400).json({ error: 'Text is required' });
+    }
+    if (!friendId) {
+        return res.status(400).json({ error: 'Friend ID is required' });
+    }
+    
+    try {
+        const result = await ttsService.synthesize(text, parseInt(friendId), connectionId ? parseInt(connectionId) : null);
+        res.json(result);
+    } catch (error) {
+        console.error('Error synthesizing TTS:', error);
+        res.status(400).json({ error: error.message });
+    }
+});
+
+// Stream audio file
+app.get('/api/tts/audio/:filename', (req, res) => {
+    if (!ttsService) {
+        return res.status(503).json({ error: 'TTS service not available' });
+    }
+    
+    const filename = req.params.filename;
+    // Sanitize filename to prevent directory traversal
+    if (!filename.match(/^[a-zA-Z0-9_-]+\.mp3$/)) {
+        return res.status(400).json({ error: 'Invalid filename' });
+    }
+    
+    const filepath = ttsService.getAudioFilePath(filename);
+    
+    if (!require('fs').existsSync(filepath)) {
+        return res.status(404).json({ error: 'Audio file not found' });
+    }
+    
+    res.setHeader('Content-Type', 'audio/mpeg');
+    res.sendFile(filepath);
 });
 
 // Health check

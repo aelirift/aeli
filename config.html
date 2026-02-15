@@ -371,6 +371,255 @@
                 gap: 1rem;
             }
         }
+
+        /* ===== TTS CONNECTION SPECIFIC STYLES ===== */
+        
+        .provider-badge {
+            display: inline-block;
+            padding: 0.2rem 0.6rem;
+            border-radius: 12px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-left: 0.5rem;
+        }
+
+        .provider-badge.openai {
+            background: linear-gradient(135deg, #74b9ff 0%, #0984e3 100%);
+            color: white;
+        }
+
+        .provider-badge.browser {
+            background: linear-gradient(135deg, #00b894 0%, #00a085 100%);
+            color: white;
+        }
+
+        .provider-badge.elevenlabs {
+            background: linear-gradient(135deg, #fd79a8 0%, #e84393 100%);
+            color: white;
+        }
+
+        .provider-badge.google {
+            background: linear-gradient(135deg, #fdcb6e 0%, #f39c12 100%);
+            color: #333;
+        }
+
+        .voice-count {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.3rem;
+            background: rgba(102, 126, 234, 0.1);
+            color: #667eea;
+            padding: 0.2rem 0.6rem;
+            border-radius: 12px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            margin-left: 0.5rem;
+        }
+
+        .connection-status {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.3rem;
+            font-size: 0.75rem;
+            color: #666;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        .status-dot.success {
+            background: #27ae60;
+            box-shadow: 0 0 0 2px rgba(39, 174, 96, 0.2);
+        }
+
+        .status-dot.error {
+            background: #e74c3c;
+            box-shadow: 0 0 0 2px rgba(231, 76, 60, 0.2);
+        }
+
+        .status-dot.unknown {
+            background: #95a5a6;
+            box-shadow: 0 0 0 2px rgba(149, 165, 166, 0.2);
+        }
+
+        .status-dot.testing {
+            background: #3498db;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .voice-list {
+            max-height: 200px;
+            overflow-y: auto;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 0.5rem;
+            margin-top: 0.5rem;
+            background: #fafafa;
+        }
+
+        .voice-item {
+            padding: 0.5rem;
+            border-bottom: 1px solid #f0f0f0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            transition: background 0.2s;
+        }
+
+        .voice-item:hover {
+            background: #f0f0f0;
+        }
+
+        .voice-item:last-child {
+            border-bottom: none;
+        }
+
+        .voice-info {
+            flex: 1;
+        }
+
+        .voice-name {
+            font-weight: 600;
+            color: #333;
+            font-size: 0.9rem;
+        }
+
+        .voice-description {
+            font-size: 0.8rem;
+            color: #666;
+            margin-top: 0.1rem;
+        }
+
+        .voice-preview-btn {
+            background: none;
+            border: 1px solid #667eea;
+            color: #667eea;
+            padding: 0.2rem 0.5rem;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.8rem;
+            transition: all 0.2s;
+        }
+
+        .voice-preview-btn:hover {
+            background: #667eea;
+            color: white;
+        }
+
+        .voice-preview-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .test-result {
+            margin-top: 1rem;
+            padding: 1rem;
+            border-radius: 8px;
+            border-left: 4px solid #3498db;
+            background: #f8f9fa;
+        }
+
+        .test-result.success {
+            border-left-color: #27ae60;
+            background: #e8f5e9;
+        }
+
+        .test-result.error {
+            border-left-color: #e74c3c;
+            background: #fee;
+        }
+
+        .test-result h4 {
+            margin: 0 0 0.5rem 0;
+            font-size: 1rem;
+        }
+
+        .test-result p {
+            margin: 0;
+            font-size: 0.9rem;
+        }
+
+        .provider-info {
+            background: #f0f9ff;
+            padding: 1rem;
+            border-radius: 8px;
+            border-left: 4px solid #3498db;
+            margin-bottom: 1rem;
+        }
+
+        .provider-info p {
+            margin: 0;
+            color: #2c3e50;
+            font-size: 0.9rem;
+        }
+
+        .field-group {
+            background: #f8f9fa;
+            padding: 1rem;
+            border-radius: 8px;
+            margin-bottom: 1rem;
+            border: 1px solid #e0e0e0;
+        }
+
+        .field-group h4 {
+            margin: 0 0 0.5rem 0;
+            color: #667eea;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .form-group select {
+            width: 100%;
+            padding: 0.8rem 1rem;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 1rem;
+            transition: border-color 0.3s;
+            background: white;
+        }
+
+        .form-group select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .form-group select:disabled {
+            background: #f0f0f0;
+            cursor: not-allowed;
+        }
+
+        .form-group textarea {
+            width: 100%;
+            padding: 0.8rem 1rem;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 1rem;
+            transition: border-color 0.3s;
+            font-family: 'Courier New', monospace;
+            resize: vertical;
+        }
+
+        .form-group textarea:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .btn-info {
+            background: #3498db;
+            color: white;
+        }
     </style>
 </head>
 <body>
@@ -434,6 +683,83 @@
             <h2>🔌 Saved Connections</h2>
             <div id="connections-list" class="connections-list">
                 <!-- Connections will be loaded here -->
+            </div>
+        </div>
+
+        <!-- ===== TTS CONNECTIONS SECTION ===== -->
+        <div class="card">
+            <h2 id="tts-form-title">🔊 Add New TTS Connection</h2>
+            <form id="tts-connection-form">
+                <input type="hidden" id="tts-edit-id" value="">
+                
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="tts-name">Connection Name *</label>
+                        <input type="text" id="tts-name" placeholder="e.g., OpenAI TTS" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="tts-provider">Provider *</label>
+                        <select id="tts-provider" required>
+                            <option value="">Select provider...</option>
+                            <option value="openai">OpenAI TTS</option>
+                            <option value="browser">Browser TTS (Built-in)</option>
+                            <option value="elevenlabs" disabled>ElevenLabs (Coming Soon)</option>
+                            <option value="google" disabled>Google TTS (Coming Soon)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Dynamic provider fields container -->
+                <div id="tts-provider-fields">
+                    <!-- Fields injected here based on provider selection -->
+                </div>
+
+                <!-- Voice list management (initially hidden) -->
+                <div id="tts-voice-management" class="hidden">
+                    <div class="form-group">
+                        <label>Voice List Management</label>
+                        <div id="tts-voice-list-info" style="margin-bottom: 1rem;">
+                            <p style="color: #666; font-size: 0.9rem;">
+                                No voices loaded. Click "Fetch Voices" to load available voices from the provider.
+                            </p>
+                        </div>
+                        <div style="display: flex; gap: 1rem; margin-top: 1rem;">
+                            <button type="button" class="btn btn-info" id="fetch-voices-btn">
+                                🔄 Fetch Voices
+                            </button>
+                            <button type="button" class="btn btn-secondary" id="edit-voices-json-btn">
+                                { } Edit JSON Manually
+                            </button>
+                        </div>
+                        <textarea id="tts-voice-list-json" class="hidden" rows="6"
+                                  placeholder='[{"id": "voice1", "name": "Voice 1", "description": "Description"}]'
+                                  style="width: 100%; font-family: monospace; margin-top: 1rem;"></textarea>
+                    </div>
+                </div>
+
+                <div style="display: flex; gap: 1rem; margin-top: 1.5rem; flex-wrap: wrap;">
+                    <button type="submit" class="btn btn-primary" id="tts-submit-btn">
+                        💾 Save TTS Connection
+                        <span class="loading hidden" id="tts-submit-loading"></span>
+                    </button>
+                    <button type="button" class="btn btn-secondary hidden" id="tts-cancel-btn">❌ Cancel</button>
+                    <button type="button" class="btn btn-info" id="tts-test-btn">
+                        🧪 Test Connection
+                    </button>
+                    <button type="button" class="btn btn-secondary" id="tts-reset-btn">
+                        🔄 Reset Form
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <!-- TTS Connections List -->
+        <div class="card">
+            <h2>🔊 TTS Connections</h2>
+            <div id="tts-connections-list" class="connections-list">
+                <div style="text-align: center; padding: 2rem; color: #888;">
+                    ⏳ Loading TTS connections...
+                </div>
             </div>
         </div>
     </main>
@@ -667,6 +993,631 @@
 
         // Load connections on page load
         loadConnections();
+
+        // ===== TTS CONNECTION MANAGEMENT =====
+
+        // DOM Elements for TTS
+        const ttsForm = document.getElementById('tts-connection-form');
+        const ttsFormTitle = document.getElementById('tts-form-title');
+        const ttsSubmitBtn = document.getElementById('tts-submit-btn');
+        const ttsSubmitLoading = document.getElementById('tts-submit-loading');
+        const ttsCancelBtn = document.getElementById('tts-cancel-btn');
+        const ttsConnectionsList = document.getElementById('tts-connections-list');
+        const ttsEditIdInput = document.getElementById('tts-edit-id');
+
+        // TTS Form inputs
+        const ttsNameInput = document.getElementById('tts-name');
+        const ttsProviderSelect = document.getElementById('tts-provider');
+        const ttsProviderFields = document.getElementById('tts-provider-fields');
+        const ttsVoiceManagement = document.getElementById('tts-voice-management');
+        const ttsVoiceListInfo = document.getElementById('tts-voice-list-info');
+        const ttsVoiceListJson = document.getElementById('tts-voice-list-json');
+        const ttsTestBtn = document.getElementById('tts-test-btn');
+        const ttsFetchVoicesBtn = document.getElementById('fetch-voices-btn');
+        const ttsEditVoicesJsonBtn = document.getElementById('edit-voices-json-btn');
+        const ttsResetBtn = document.getElementById('tts-reset-btn');
+
+        // Provider field templates
+        const providerTemplates = {
+            openai: `
+                <div class="field-group">
+                    <h4>OpenAI Configuration</h4>
+                    <div class="form-group">
+                        <label for="tts-model">Model *</label>
+                        <select id="tts-model" required>
+                            <option value="tts-1">tts-1 (Standard Quality)</option>
+                            <option value="tts-1-hd">tts-1-hd (HD Quality)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="tts-url">API URL *</label>
+                        <input type="url" id="tts-url"
+                               value="https://api.openai.com/v1/audio/speech"
+                               placeholder="https://api.openai.com/v1/audio/speech"
+                               required>
+                    </div>
+                    <div class="form-group">
+                        <label for="tts-api-key">API Key *</label>
+                        <input type="password" id="tts-api-key"
+                               placeholder="sk-..."
+                               required
+                               autocomplete="new-password">
+                        <p style="font-size: 0.8rem; color: #666; margin-top: 0.3rem;">
+                            Your API key is stored securely and never exposed to clients.
+                        </p>
+                    </div>
+                </div>
+            `,
+            
+            browser: `
+                <div class="provider-info">
+                    <p>
+                        <strong>ℹ️ Browser TTS (Web Speech API)</strong><br>
+                        Uses the browser's built-in text-to-speech capabilities.
+                        No API key or configuration required. Voice selection depends on
+                        the user's operating system and browser.
+                    </p>
+                </div>
+                <div class="field-group">
+                    <h4>Browser TTS Configuration</h4>
+                    <div class="form-group">
+                        <label for="tts-model">Model</label>
+                        <input type="text" id="tts-model" value="browser-default" readonly>
+                    </div>
+                    <div class="form-group">
+                        <label for="tts-url">API URL</label>
+                        <input type="text" id="tts-url" value="Not applicable" readonly>
+                    </div>
+                    <div class="form-group">
+                        <label for="tts-api-key">API Key</label>
+                        <input type="text" id="tts-api-key" value="Not required" readonly>
+                    </div>
+                </div>
+            `,
+            
+            elevenlabs: `
+                <div class="provider-info">
+                    <p>
+                        <strong>⚠️ ElevenLabs TTS (Coming Soon)</strong><br>
+                        ElevenLabs support is planned for a future release.
+                        Check back later for high-quality, expressive voice synthesis.
+                    </p>
+                </div>
+            `,
+            
+            google: `
+                <div class="provider-info">
+                    <p>
+                        <strong>⚠️ Google Cloud TTS (Coming Soon)</strong><br>
+                        Google Cloud Text-to-Speech support is planned for a future release.
+                        Check back later for WaveNet voices and multilingual support.
+                    </p>
+                </div>
+            `
+        };
+
+        // Current TTS connection state
+        let currentTTSConnectionId = null;
+        let currentVoiceList = [];
+
+        // Initialize TTS connection management
+        function initTTSConnectionManager() {
+            // Load TTS connections on page load
+            loadTTSConnections();
+            
+            // Set up event listeners
+            setupTTSEventListeners();
+            
+            // Set up provider field change handler
+            ttsProviderSelect.addEventListener('change', handleProviderChange);
+        }
+
+        // Set up TTS event listeners
+        function setupTTSEventListeners() {
+            // Form submission
+            ttsForm.addEventListener('submit', handleTTSFormSubmit);
+            
+            // Cancel button
+            ttsCancelBtn.addEventListener('click', resetTTSForm);
+            
+            // Test button
+            ttsTestBtn.addEventListener('click', handleTestConnection);
+            
+            // Fetch voices button
+            ttsFetchVoicesBtn.addEventListener('click', handleFetchVoices);
+            
+            // Edit voices JSON button
+            ttsEditVoicesJsonBtn.addEventListener('click', toggleVoiceJsonEditor);
+            
+            // Reset form button
+            ttsResetBtn.addEventListener('click', resetTTSForm);
+            
+            // Voice list JSON changes
+            ttsVoiceListJson.addEventListener('input', handleVoiceJsonChange);
+        }
+
+        // Handle provider selection change
+        function handleProviderChange() {
+            const provider = ttsProviderSelect.value;
+            setupProviderFields(provider);
+        }
+
+        // Set up provider-specific fields
+        function setupProviderFields(provider) {
+            // Clear existing fields
+            ttsProviderFields.innerHTML = '';
+            
+            // Add provider-specific fields
+            if (provider && providerTemplates[provider]) {
+                ttsProviderFields.innerHTML = providerTemplates[provider];
+                
+                // Show voice management for providers that support it
+                if (provider === 'openai') {
+                    ttsVoiceManagement.classList.remove('hidden');
+                } else {
+                    ttsVoiceManagement.classList.add('hidden');
+                    ttsVoiceListJson.classList.add('hidden');
+                }
+            } else {
+                ttsVoiceManagement.classList.add('hidden');
+            }
+            
+            // Reset voice list
+            currentVoiceList = [];
+            updateVoiceListDisplay();
+        }
+
+        // Load TTS connections from API
+        async function loadTTSConnections() {
+            try {
+                ttsConnectionsList.innerHTML = '<div style="text-align:center;padding:2rem;color:#888;">⏳ Loading TTS connections...</div>';
+                
+                const response = await fetch(`${API_BASE}/tts-connections`);
+                if (!response.ok) throw new Error('Failed to fetch TTS connections');
+                
+                const connections = await response.json();
+                renderTTSConnections(connections);
+            } catch (error) {
+                console.error('Error loading TTS connections:', error);
+                ttsConnectionsList.innerHTML = `
+                    <div class="error-state">
+                        <p>❌ Failed to load TTS connections</p>
+                        <p style="font-size:0.9rem;color:#888;">${error.message}</p>
+                        <button class="btn btn-primary" onclick="loadTTSConnections()">🔄 Retry</button>
+                    </div>
+                `;
+            }
+        }
+
+        // Render TTS connections list
+        function renderTTSConnections(connections) {
+            if (connections.length === 0) {
+                ttsConnectionsList.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-state-icon">🔊</div>
+                        <p>No TTS connections configured yet.</p>
+                        <p>Add your first TTS connection above!</p>
+                    </div>
+                `;
+                return;
+            }
+
+            ttsConnectionsList.innerHTML = connections.map(conn => {
+                const voiceCount = conn.voice_list ? JSON.parse(conn.voice_list).length : 0;
+                const providerClass = `provider-badge ${conn.provider}`;
+                
+                return `
+                    <div class="connection-item" data-id="${conn.id}">
+                        <div class="connection-header">
+                            <div>
+                                <span class="connection-name">${escapeHtml(conn.name)}</span>
+                                <span class="${providerClass}">${conn.provider}</span>
+                                <span class="voice-count" title="${voiceCount} available voices">
+                                    🔊 ${voiceCount}
+                                </span>
+                            </div>
+                            <div class="connection-actions">
+                                <button class="btn-small btn-info" onclick="fetchTTSVoices(${conn.id})" title="Fetch Voices">
+                                    🔄
+                                </button>
+                                <button class="btn-small btn-success" onclick="testTTSConnection(${conn.id})" title="Test Connection">
+                                    🧪
+                                </button>
+                                <button class="btn-small btn-info" onclick="editTTSConnection(${conn.id})" title="Edit">
+                                    ✏️
+                                </button>
+                                <button class="btn-small btn-danger" onclick="confirmDeleteTTSConnection(${conn.id}, '${escapeHtml(conn.name)}')" title="Delete">
+                                    🗑️
+                                </button>
+                            </div>
+                        </div>
+                        <div class="connection-details">
+                            <span>🤖 <strong>Provider:</strong> ${conn.provider}</span>
+                            <span>🔤 <strong>Model:</strong> ${escapeHtml(conn.model)}</span>
+                            ${conn.url ? `<span>🔗 <strong>URL:</strong> ${escapeHtml(conn.url)}</span>` : ''}
+                            <span>📅 <strong>Created:</strong> ${new Date(conn.created_at).toLocaleDateString()}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // Handle TTS form submission
+        async function handleTTSFormSubmit(e) {
+            e.preventDefault();
+            setTTSLoading(true);
+            
+            const editId = ttsEditIdInput.value;
+            const provider = ttsProviderSelect.value;
+            
+            try {
+                // Build connection data
+                const connectionData = {
+                    name: ttsNameInput.value.trim(),
+                    provider: provider,
+                    model: getTTSFieldValue('tts-model') || 'default',
+                    url: getTTSFieldValue('tts-url') || null,
+                    apiKey: getTTSFieldValue('tts-api-key') || null,
+                    voiceList: currentVoiceList.length > 0 ? JSON.stringify(currentVoiceList) : '[]'
+                };
+                
+                // Validate required fields
+                if (!connectionData.name || !connectionData.provider) {
+                    throw new Error('Name and provider are required');
+                }
+                
+                // Browser provider doesn't need URL/API key
+                if (provider !== 'browser') {
+                    if (!connectionData.url || !connectionData.apiKey) {
+                        throw new Error('URL and API key are required for this provider');
+                    }
+                }
+                
+                // Send to API
+                const url = editId
+                    ? `${API_BASE}/tts-connections/${editId}`
+                    : `${API_BASE}/tts-connections`;
+                const method = editId ? 'PUT' : 'POST';
+                
+                const response = await fetch(url, {
+                    method: method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(connectionData)
+                });
+                
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.error || 'Failed to save TTS connection');
+                }
+                
+                showToast(editId ? '✅ TTS connection updated!' : '✅ TTS connection added!');
+                await loadTTSConnections();
+                resetTTSForm();
+                
+            } catch (error) {
+                console.error('Error saving TTS connection:', error);
+                showToast(`❌ ${error.message}`, true);
+            } finally {
+                setTTSLoading(false);
+            }
+        }
+
+        // Get value from TTS form field
+        function getTTSFieldValue(fieldId) {
+            const field = document.getElementById(fieldId);
+            return field ? field.value.trim() : '';
+        }
+
+        // Set TTS loading state
+        function setTTSLoading(loading) {
+            ttsSubmitBtn.disabled = loading;
+            ttsTestBtn.disabled = loading;
+            ttsFetchVoicesBtn.disabled = loading;
+            
+            if (loading) {
+                ttsSubmitLoading.classList.remove('hidden');
+            } else {
+                ttsSubmitLoading.classList.add('hidden');
+            }
+        }
+
+        // Reset TTS form
+        function resetTTSForm() {
+            ttsForm.reset();
+            ttsEditIdInput.value = '';
+            ttsFormTitle.textContent = '🔊 Add New TTS Connection';
+            ttsSubmitBtn.innerHTML = '💾 Save TTS Connection <span class="loading hidden" id="tts-submit-loading"></span>';
+            ttsCancelBtn.classList.add('hidden');
+            
+            // Reset provider fields
+            setupProviderFields(ttsProviderSelect.value);
+            
+            // Reset voice list
+            currentVoiceList = [];
+            updateVoiceListDisplay();
+            ttsVoiceListJson.classList.add('hidden');
+            ttsEditVoicesJsonBtn.textContent = '{ } Edit JSON Manually';
+        }
+
+        // Edit TTS connection
+        window.editTTSConnection = async function(id) {
+            try {
+                const response = await fetch(`${API_BASE}/tts-connections/${id}`);
+                if (!response.ok) throw new Error('TTS connection not found');
+                
+                const conn = await response.json();
+                
+                // Populate form
+                ttsEditIdInput.value = conn.id;
+                ttsNameInput.value = conn.name;
+                ttsProviderSelect.value = conn.provider;
+                
+                // Set up provider fields
+                setupProviderFields(conn.provider);
+                
+                // Set field values
+                setTimeout(() => {
+                    setTTSFieldValue('tts-model', conn.model);
+                    setTTSFieldValue('tts-url', conn.url);
+                    setTTSFieldValue('tts-api-key', conn.apiKey);
+                    
+                    // Load voice list
+                    if (conn.voice_list) {
+                        try {
+                            currentVoiceList = JSON.parse(conn.voice_list);
+                            updateVoiceListDisplay();
+                        } catch (e) {
+                            console.error('Error parsing voice list:', e);
+                            currentVoiceList = [];
+                        }
+                    }
+                }, 100);
+                
+                // Update UI
+                ttsFormTitle.textContent = '✏️ Edit TTS Connection';
+                ttsSubmitBtn.textContent = '💾 Update TTS Connection';
+                ttsCancelBtn.classList.remove('hidden');
+                
+                // Scroll to form
+                ttsForm.scrollIntoView({ behavior: 'smooth' });
+                
+            } catch (error) {
+                showToast(`❌ ${error.message}`, true);
+            }
+        };
+
+        // Set value for TTS form field
+        function setTTSFieldValue(fieldId, value) {
+            const field = document.getElementById(fieldId);
+            if (field) {
+                field.value = value || '';
+            }
+        }
+
+        // Confirm delete TTS connection
+        window.confirmDeleteTTSConnection = function(id, name) {
+            const modal = document.createElement('div');
+            modal.className = 'modal-overlay';
+            modal.innerHTML = `
+                <div class="modal">
+                    <h3>🗑️ Delete TTS Connection?</h3>
+                    <p>Are you sure you want to delete "<strong>${name}</strong>"?
+                       This action cannot be undone and may affect friends using this connection.</p>
+                    <div class="modal-actions">
+                        <button class="btn btn-secondary" onclick="this.closest('.modal-overlay').remove()">Cancel</button>
+                        <button class="btn btn-danger" id="confirm-tts-delete-btn">Delete</button>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(modal);
+            
+            document.getElementById('confirm-tts-delete-btn').addEventListener('click', () => {
+                deleteTTSConnection(id);
+                modal.remove();
+            });
+        };
+
+        // Delete TTS connection
+        async function deleteTTSConnection(id) {
+            try {
+                const response = await fetch(`${API_BASE}/tts-connections/${id}`, {
+                    method: 'DELETE'
+                });
+                
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.error || 'Failed to delete');
+                }
+                
+                showToast('🗑️ TTS connection deleted!');
+                await loadTTSConnections();
+                
+                if (ttsEditIdInput.value == id) {
+                    resetTTSForm();
+                }
+            } catch (error) {
+                showToast(`❌ ${error.message}`, true);
+            }
+        }
+
+        // Test TTS connection
+        window.testTTSConnection = async function(id) {
+            try {
+                // Update UI to show testing state
+                const connectionItem = document.querySelector(`.connection-item[data-id="${id}"]`);
+                if (connectionItem) {
+                    const testBtn = connectionItem.querySelector('.btn-success');
+                    if (testBtn) {
+                        const originalText = testBtn.textContent;
+                        testBtn.textContent = '⏳ Testing...';
+                        testBtn.disabled = true;
+                        
+                        try {
+                            const response = await fetch(`${API_BASE}/tts-connections/${id}/test`);
+                            const result = await response.json();
+                            
+                            // Show test result
+                            showToast(result.success ? '✅ Connection test successful!' : `❌ ${result.message}`, !result.success);
+                            
+                        } finally {
+                            testBtn.textContent = originalText;
+                            testBtn.disabled = false;
+                        }
+                    }
+                }
+            } catch (error) {
+                console.error('Error testing TTS connection:', error);
+                showToast(`❌ Test failed: ${error.message}`, true);
+            }
+        };
+
+        // Handle test connection from form
+        async function handleTestConnection() {
+            const editId = ttsEditIdInput.value;
+            if (!editId) {
+                showToast('Please save the connection first before testing.', true);
+                return;
+            }
+            
+            await testTTSConnection(editId);
+        }
+
+        // Fetch voices for TTS connection
+        window.fetchTTSVoices = async function(id) {
+            try {
+                const response = await fetch(`${API_BASE}/tts-connections/${id}/voices`);
+                if (!response.ok) throw new Error('Failed to fetch voices');
+                
+                const voices = await response.json();
+                
+                // Update connection with new voice list
+                const updateResponse = await fetch(`${API_BASE}/tts-connections/${id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ voiceList: voices })
+                });
+                
+                if (updateResponse.ok) {
+                    showToast(`✅ Fetched ${voices.length} voices`);
+                    await loadTTSConnections();
+                }
+                
+            } catch (error) {
+                console.error('Error fetching voices:', error);
+                showToast(`❌ ${error.message}`, true);
+            }
+        };
+
+        // Handle fetch voices from form
+        async function handleFetchVoices() {
+            const editId = ttsEditIdInput.value;
+            if (!editId) {
+                showToast('Please save the connection first before fetching voices.', true);
+                return;
+            }
+            
+            setTTSLoading(true);
+            
+            try {
+                const response = await fetch(`${API_BASE}/tts-connections/${editId}/voices`);
+                if (!response.ok) throw new Error('Failed to fetch voices');
+                
+                const voices = await response.json();
+                currentVoiceList = voices;
+                updateVoiceListDisplay();
+                
+                showToast(`✅ Fetched ${voices.length} voices`);
+                
+            } catch (error) {
+                console.error('Error fetching voices:', error);
+                showToast(`❌ ${error.message}`, true);
+            } finally {
+                setTTSLoading(false);
+            }
+        }
+
+        // Update voice list display
+        function updateVoiceListDisplay() {
+            if (currentVoiceList.length === 0) {
+                ttsVoiceListInfo.innerHTML = `
+                    <p style="color: #666; font-size: 0.9rem;">
+                        No voices loaded. Click "Fetch Voices" to load available voices from the provider.
+                    </p>
+                `;
+                return;
+            }
+            
+            ttsVoiceListInfo.innerHTML = `
+                <div style="margin-bottom: 0.5rem;">
+                    <strong>${currentVoiceList.length} voices available:</strong>
+                </div>
+                <div class="voice-list">
+                    ${currentVoiceList.map(voice => `
+                        <div class="voice-item">
+                            <div class="voice-info">
+                                <div class="voice-name">${escapeHtml(voice.name || voice.id)}</div>
+                                ${voice.description ? `<div class="voice-description">${escapeHtml(voice.description)}</div>` : ''}
+                                ${voice.gender ? `<span style="font-size:0.7rem;color:#888;">${voice.gender}</span>` : ''}
+                            </div>
+                            <button class="voice-preview-btn" onclick="previewVoice('${escapeHtml(voice.id)}')" title="Preview voice">
+                                ▶️
+                            </button>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        }
+
+        // Toggle voice JSON editor
+        function toggleVoiceJsonEditor() {
+            const isVisible = !ttsVoiceListJson.classList.contains('hidden');
+            
+            if (isVisible) {
+                // Hide JSON editor
+                ttsVoiceListJson.classList.add('hidden');
+                ttsEditVoicesJsonBtn.textContent = '{ } Edit JSON Manually';
+                
+                // Try to parse JSON and update voice list
+                try {
+                    const jsonText = ttsVoiceListJson.value.trim();
+                    if (jsonText) {
+                        const parsed = JSON.parse(jsonText);
+                        if (Array.isArray(parsed)) {
+                            currentVoiceList = parsed;
+                            updateVoiceListDisplay();
+                        }
+                    }
+                } catch (e) {
+                    showToast('Invalid JSON format', true);
+                }
+            } else {
+                // Show JSON editor
+                ttsVoiceListJson.classList.remove('hidden');
+                ttsEditVoicesJsonBtn.textContent = '💾 Save JSON';
+                
+                // Populate with current voice list
+                ttsVoiceListJson.value = JSON.stringify(currentVoiceList, null, 2);
+            }
+        }
+
+        // Handle voice JSON changes
+        function handleVoiceJsonChange() {
+            // Real-time JSON validation
+            try {
+                JSON.parse(ttsVoiceListJson.value);
+                ttsVoiceListJson.style.borderColor = '#27ae60';
+            } catch (e) {
+                ttsVoiceListJson.style.borderColor = '#e74c3c';
+            }
+        }
+
+        // Preview voice (placeholder)
+        window.previewVoice = function(voiceId) {
+            showToast(`Voice preview for ${voiceId} would play here`, false);
+        };
+
+        // Initialize TTS connection manager
+        initTTSConnectionManager();
     </script>
 </body>
 </html>

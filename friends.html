@@ -195,6 +195,24 @@
             color: white;
         }
 
+        .btn-info {
+            background: #3498db;
+            color: white;
+        }
+
+        .btn-small {
+            padding: 0.4rem 0.8rem;
+            font-size: 0.85rem;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+
+        .btn-small:hover {
+            opacity: 0.8;
+        }
+
         .friends-list {
             margin-top: 1rem;
         }
@@ -250,19 +268,6 @@
             gap: 0.5rem;
         }
 
-        .btn-small {
-            padding: 0.4rem 0.8rem;
-            font-size: 0.85rem;
-            border: none;
-            border-radius: 6px;
-            cursor: pointer;
-            transition: opacity 0.2s;
-        }
-
-        .btn-small:hover {
-            opacity: 0.8;
-        }
-
         .friend-persona {
             color: #666;
             font-style: italic;
@@ -270,18 +275,39 @@
             line-height: 1.5;
         }
 
-        .friend-skills {
+        .friend-traits {
             display: flex;
             flex-wrap: wrap;
             gap: 0.5rem;
+            margin-bottom: 0.5rem;
         }
 
-        .skill-tag {
+        .trait-tag {
             background: #667eea;
             color: white;
             padding: 0.3rem 0.8rem;
             border-radius: 20px;
             font-size: 0.85rem;
+        }
+
+        .tts-tag {
+            background: #00b894;
+            color: white;
+            padding: 0.3rem 0.8rem;
+            border-radius: 20px;
+            font-size: 0.85rem;
+        }
+
+        .caring-level {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.3rem;
+            background: #ffeaa7;
+            color: #d63031;
+            padding: 0.2rem 0.6rem;
+            border-radius: 12px;
+            font-size: 0.8rem;
+            font-weight: 600;
         }
 
         .friend-signature {
@@ -295,6 +321,136 @@
 
         .friend-signature::before {
             content: '✒️ ';
+        }
+
+        .memory-section {
+            margin-top: 1rem;
+            padding-top: 1rem;
+            border-top: 1px solid #e0e0e0;
+        }
+
+        .memory-stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: 1rem;
+            margin-bottom: 1rem;
+        }
+
+        .stat-card {
+            background: #f8f9fa;
+            padding: 1rem;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        .stat-label {
+            font-size: 0.8rem;
+            color: #666;
+            margin-top: 0.3rem;
+        }
+
+        .memory-list {
+            max-height: 300px;
+            overflow-y: auto;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 0.5rem;
+        }
+
+        .memory-item {
+            padding: 0.8rem;
+            border-bottom: 1px solid #f0f0f0;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 1rem;
+        }
+
+        .memory-item:last-child {
+            border-bottom: none;
+        }
+
+        .memory-content {
+            flex: 1;
+        }
+
+        .memory-key {
+            font-weight: 600;
+            color: #667eea;
+            font-size: 0.9rem;
+        }
+
+        .memory-value {
+            color: #333;
+            font-size: 0.9rem;
+            margin-top: 0.2rem;
+        }
+
+        .memory-meta {
+            display: flex;
+            gap: 0.5rem;
+            margin-top: 0.3rem;
+        }
+
+        .memory-type {
+            font-size: 0.7rem;
+            padding: 0.1rem 0.4rem;
+            border-radius: 4px;
+            text-transform: uppercase;
+            font-weight: 600;
+        }
+
+        .memory-type.factual {
+            background: #74b9ff;
+            color: white;
+        }
+
+        .memory-type.emotional {
+            background: #fd79a8;
+            color: white;
+        }
+
+        .memory-type.preference {
+            background: #00b894;
+            color: white;
+        }
+
+        .memory-type.goal {
+            background: #fdcb6e;
+            color: #333;
+        }
+
+        .memory-actions {
+            display: flex;
+            gap: 0.3rem;
+        }
+
+        .btn-icon {
+            width: 28px;
+            height: 28px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.8rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .btn-icon.edit {
+            background: #3498db;
+            color: white;
+        }
+
+        .btn-icon.delete {
+            background: #e74c3c;
+            color: white;
         }
 
         .empty-state {
@@ -415,6 +571,93 @@
             margin-top: 1rem;
         }
 
+        .tooltip {
+            position: relative;
+            display: inline-block;
+            cursor: help;
+        }
+
+        .tooltip .tooltip-text {
+            visibility: hidden;
+            width: 250px;
+            background-color: #333;
+            color: #fff;
+            text-align: left;
+            border-radius: 6px;
+            padding: 0.5rem;
+            position: absolute;
+            z-index: 1;
+            bottom: 125%;
+            left: 50%;
+            margin-left: -125px;
+            opacity: 0;
+            transition: opacity 0.3s;
+            font-size: 0.8rem;
+            font-weight: normal;
+        }
+
+        .tooltip:hover .tooltip-text {
+            visibility: visible;
+            opacity: 1;
+        }
+
+        .slider-container {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .slider-container input[type="range"] {
+            flex: 1;
+        }
+
+        .slider-value {
+            min-width: 30px;
+            text-align: center;
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        .slider-labels {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.8rem;
+            color: #888;
+            margin-top: 0.3rem;
+        }
+
+        .expand-btn {
+            background: none;
+            border: none;
+            color: #667eea;
+            cursor: pointer;
+            font-size: 0.9rem;
+            display: flex;
+            align-items: center;
+            gap: 0.3rem;
+            margin-top: 0.5rem;
+        }
+
+        .expand-btn:hover {
+            text-decoration: underline;
+        }
+
+        .memory-editor {
+            background: #f8f9fa;
+            padding: 1rem;
+            border-radius: 8px;
+            margin-top: 1rem;
+        }
+
+        .memory-editor input,
+        .memory-editor textarea {
+            width: 100%;
+            padding: 0.5rem;
+            margin-bottom: 0.5rem;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+
         @media (max-width: 600px) {
             .form-row {
                 grid-template-columns: 1fr;
@@ -429,6 +672,10 @@
                 position: static;
                 display: inline-block;
                 margin-bottom: 0.5rem;
+            }
+
+            .memory-stats {
+                grid-template-columns: repeat(2, 1fr);
             }
         }
     </style>
@@ -449,7 +696,7 @@
     <main>
         <div class="page-title">
             <h1>👥 Friends</h1>
-            <p>Create AI friends with unique personas and skills</p>
+            <p>Create AI friends with unique personas and personality traits</p>
         </div>
 
         <!-- Add/Edit Form -->
@@ -464,9 +711,41 @@
                         <input type="text" id="name" placeholder="e.g., Alex, Sarah, Bob" required>
                     </div>
                     <div class="form-group">
-                        <label for="skills">Skills (comma-separated) *</label>
-                        <input type="text" id="skills" placeholder="e.g., coding, cooking, photography" required>
+                        <label for="personalityTraits">
+                            Personality Traits (comma-separated)
+                            <span class="tooltip">ℹ️
+                                <span class="tooltip-text">Describe personality traits like: empathetic, witty, sarcastic, supportive, analytical, creative, etc.</span>
+                            </span>
+                        </label>
+                        <input type="text" id="personalityTraits" placeholder="e.g., empathetic, witty, creative" required>
                     </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="caringLevel">
+                        Caring Level (1-10)
+                        <span class="tooltip">ℹ️
+                            <span class="tooltip-text">
+                                1-2: Professional/formal<br>
+                                3-4: Polite and helpful<br>
+                                5-7: Warm and supportive<br>
+                                8-10: Deeply caring and attentive
+                            </span>
+                        </span>
+                    </label>
+                    <div class="slider-container">
+                        <input type="range" id="caringLevel" min="1" max="10" value="5">
+                        <span class="slider-value" id="caringLevelValue">5</span>
+                    </div>
+                    <div class="slider-labels">
+                        <span>Professional</span>
+                        <span>Friendly</span>
+                        <span>Caring</span>
+                        <span>Deeply Caring</span>
+                    </div>
+                    <p style="font-size: 0.85rem; color: #666; margin-top: 0.5rem;" id="caringDescription">
+                        Balanced - Shows interest and remembers important details
+                    </p>
                 </div>
 
                 <div class="form-group">
@@ -479,7 +758,75 @@
                     <label for="isDefault">Make this the default friend for chat</label>
                 </div>
 
-                <div style="display: flex; gap: 1rem;">
+                <!-- TTS Configuration Section -->
+                <div style="border-top: 2px solid #e0e0e0; padding-top: 1.5rem; margin-top: 1.5rem;">
+                    <h3 style="color: #667eea; margin-bottom: 1rem;">🔊 Voice Configuration</h3>
+                    
+                    <div class="form-group checkbox-group">
+                        <input type="checkbox" id="ttsEnabled">
+                        <label for="ttsEnabled">Enable text-to-speech for this friend</label>
+                    </div>
+
+                    <div id="tts-config-section" class="hidden">
+                        <div class="form-group">
+                            <label for="ttsVoice">Voice</label>
+                            <select id="ttsVoice" style="width: 100%; padding: 0.8rem 1rem; border: 2px solid #e0e0e0; border-radius: 8px; font-size: 1rem;">
+                                <option value="alloy">Alloy (Neutral)</option>
+                                <option value="echo">Echo (Male)</option>
+                                <option value="fable">Fable (Female)</option>
+                                <option value="onyx">Onyx (Deep Male)</option>
+                                <option value="nova">Nova (Friendly Female)</option>
+                                <option value="shimmer">Shimmer (Young Female)</option>
+                            </select>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="ttsSpeed">
+                                    Speed
+                                    <span class="tooltip">ℹ️
+                                        <span class="tooltip-text">Controls how fast the voice speaks. 1.0 is normal speed.</span>
+                                    </span>
+                                </label>
+                                <div class="slider-container">
+                                    <input type="range" id="ttsSpeed" min="0.5" max="2.0" step="0.1" value="1.0">
+                                    <span class="slider-value" id="ttsSpeedValue">1.0</span>
+                                </div>
+                                <div class="slider-labels">
+                                    <span>Slow</span>
+                                    <span>Normal</span>
+                                    <span>Fast</span>
+                                </div>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="ttsPitch">
+                                    Pitch
+                                    <span class="tooltip">ℹ️
+                                        <span class="tooltip-text">Controls the pitch of the voice. 1.0 is normal pitch.</span>
+                                    </span>
+                                </label>
+                                <div class="slider-container">
+                                    <input type="range" id="ttsPitch" min="0.5" max="2.0" step="0.1" value="1.0">
+                                    <span class="slider-value" id="ttsPitchValue">1.0</span>
+                                </div>
+                                <div class="slider-labels">
+                                    <span>Low</span>
+                                    <span>Normal</span>
+                                    <span>High</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <button type="button" class="btn btn-info" id="test-tts-btn" onclick="testTTS()">
+                                🔊 Test Voice
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div style="display: flex; gap: 1rem; margin-top: 1.5rem;">
                     <button type="submit" class="btn btn-primary" id="submit-btn">
                         💾 Save Friend
                         <span class="loading hidden" id="submit-loading"></span>
@@ -511,8 +858,111 @@
 
         const nameInput = document.getElementById('name');
         const personaInput = document.getElementById('persona');
-        const skillsInput = document.getElementById('skills');
+        const personalityTraitsInput = document.getElementById('personalityTraits');
+        const caringLevelInput = document.getElementById('caringLevel');
+        const caringLevelValue = document.getElementById('caringLevelValue');
+        const caringDescription = document.getElementById('caringDescription');
         const isDefaultInput = document.getElementById('isDefault');
+
+        // TTS Configuration elements
+        const ttsEnabledInput = document.getElementById('ttsEnabled');
+        const ttsVoiceInput = document.getElementById('ttsVoice');
+        const ttsSpeedInput = document.getElementById('ttsSpeed');
+        const ttsSpeedValue = document.getElementById('ttsSpeedValue');
+        const ttsPitchInput = document.getElementById('ttsPitch');
+        const ttsPitchValue = document.getElementById('ttsPitchValue');
+        const ttsConfigSection = document.getElementById('tts-config-section');
+
+        // Caring level descriptions
+        const caringDescriptions = {
+            1: 'Very Professional - Strictly formal and task-focused',
+            2: 'Professional - Formal and polite',
+            3: 'Polite - Helpful and respectful',
+            4: 'Considerate - Thoughtful in responses',
+            5: 'Balanced - Shows interest and remembers important details',
+            6: 'Warm - Friendly and encouraging',
+            7: 'Supportive - Actively shows care and interest',
+            8: 'Caring - Genuinely attentive to your wellbeing',
+            9: 'Very Caring - Deeply invested in your happiness',
+            10: 'Deeply Caring - Emotionally supportive and remembers everything important'
+        };
+
+        // Update caring level display
+        caringLevelInput.addEventListener('input', (e) => {
+            const value = parseInt(e.target.value);
+            caringLevelValue.textContent = value;
+            caringDescription.textContent = caringDescriptions[value];
+        });
+
+        // TTS event listeners
+        ttsEnabledInput.addEventListener('change', (e) => {
+            ttsConfigSection.classList.toggle('hidden', !e.target.checked);
+        });
+
+        ttsSpeedInput.addEventListener('input', (e) => {
+            ttsSpeedValue.textContent = parseFloat(e.target.value).toFixed(1);
+        });
+
+        ttsPitchInput.addEventListener('input', (e) => {
+            ttsPitchValue.textContent = parseFloat(e.target.value).toFixed(1);
+        });
+
+        // Test TTS function
+        window.testTTS = async function() {
+            const testBtn = document.getElementById('test-tts-btn');
+            const originalText = testBtn.textContent;
+            testBtn.textContent = '🔊 Testing...';
+            testBtn.disabled = true;
+
+            try {
+                const editId = editIdInput.value;
+                const friendId = editId || 'test';
+                
+                const testText = `Hello! I'm ${nameInput.value || 'your AI friend'}. This is how I sound with my current voice settings.`;
+                
+                const response = await fetch(`${API_BASE}/friends/${friendId}/test-tts`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        text: testText,
+                        ttsConfig: {
+                            tts_enabled: ttsEnabledInput.checked,
+                            tts_voice: ttsVoiceInput.value,
+                            tts_speed: parseFloat(ttsSpeedInput.value),
+                            tts_pitch: parseFloat(ttsPitchInput.value)
+                        }
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error('TTS test failed');
+                }
+
+                const data = await response.json();
+                
+                if (data.provider === 'browser' || data.fallback) {
+                    // Use browser TTS
+                    if ('speechSynthesis' in window) {
+                        const utterance = new SpeechSynthesisUtterance(testText);
+                        utterance.rate = parseFloat(ttsSpeedInput.value);
+                        utterance.pitch = parseFloat(ttsPitchInput.value);
+                        window.speechSynthesis.speak(utterance);
+                    } else {
+                        showToast('Browser TTS not supported', true);
+                    }
+                } else if (data.audioUrl) {
+                    // Play server-generated audio
+                    const audio = new Audio(data.audioUrl);
+                    audio.play();
+                }
+            } catch (error) {
+                console.error('TTS test error:', error);
+                showToast(`TTS test failed: ${error.message}`, true);
+            } finally {
+                testBtn.textContent = originalText;
+                testBtn.disabled = false;
+            }
+        };
 
         function setLoading(loading) {
             submitBtn.disabled = loading;
@@ -557,25 +1007,172 @@
             }
 
             friendsList.innerHTML = friends.map(friend => {
-                const skills = friend.skills.split(',').map(s => s.trim()).filter(s => s);
+                const traits = friend.personalityTraits ? friend.personalityTraits.split(',').map(t => t.trim()).filter(t => t) : [];
+                const caringLevel = friend.caringLevel || 5;
+                const hearts = '❤️'.repeat(Math.ceil(caringLevel / 2));
+                const ttsEnabled = friend.ttsEnabled === 1 || friend.ttsEnabled === true;
+                
                 return `
-                    <div class="friend-item ${friend.is_default ? 'default' : ''}" data-id="${friend.id}">
+                    <div class="friend-item ${friend.isDefault ? 'default' : ''}" data-id="${friend.id}">
                         <div class="friend-header">
-                            <span class="friend-name">${escapeHtml(friend.name)}</span>
+                            <span class="friend-name">${escapeHtml(friend.name)} ${ttsEnabled ? '🔊' : ''}</span>
                             <div class="friend-actions">
+                                <button class="btn-small btn-info" onclick="viewMemories(${friend.id}, '${escapeHtml(friend.name)}')">🧠 Memories</button>
                                 <button class="btn-small btn-success" onclick="editFriend(${friend.id})">✏️ Edit</button>
                                 <button class="btn-small btn-danger" onclick="confirmDelete(${friend.id}, '${escapeHtml(friend.name)}')">🗑️ Delete</button>
                             </div>
                         </div>
                         <div class="friend-persona">${escapeHtml(friend.persona)}</div>
-                        <div class="friend-skills">
-                            ${skills.map(skill => `<span class="skill-tag">${escapeHtml(skill)}</span>`).join('')}
+                        <div class="friend-traits">
+                            ${traits.map(trait => `<span class="trait-tag">${escapeHtml(trait)}</span>`).join('')}
+                            <span class="caring-level" title="Caring Level: ${caringLevel}/10">${hearts} ${caringLevel}/10</span>
+                            ${ttsEnabled ? `<span class="tts-tag" title="TTS Enabled - Voice: ${friend.ttsVoice || 'alloy'}">🔊 TTS</span>` : ''}
                         </div>
                         <div class="friend-signature">${escapeHtml(friend.signature || '')}</div>
+                        <div id="memories-container-${friend.id}" class="memory-section hidden"></div>
                     </div>
                 `;
             }).join('');
         }
+
+        async function viewMemories(friendId, friendName) {
+            const container = document.getElementById(`memories-container-${friendId}`);
+            
+            if (!container.classList.contains('hidden')) {
+                container.classList.add('hidden');
+                return;
+            }
+
+            container.innerHTML = '<p style="text-align:center;color:#888;">⏳ Loading memories...</p>';
+            container.classList.remove('hidden');
+
+            try {
+                // Load memory stats and memories in parallel
+                const [statsRes, memoriesRes] = await Promise.all([
+                    fetch(`${API_BASE}/friends/${friendId}/memories/stats`),
+                    fetch(`${API_BASE}/friends/${friendId}/memories?limit=50`)
+                ]);
+
+                if (!statsRes.ok || !memoriesRes.ok) {
+                    throw new Error('Failed to load memories');
+                }
+
+                const stats = await statsRes.json();
+                const memories = await memoriesRes.json();
+
+                renderMemories(container, friendId, friendName, stats, memories);
+            } catch (error) {
+                console.error('Error loading memories:', error);
+                container.innerHTML = `
+                    <div class="error-state" style="padding:1rem;">
+                        <p>❌ Failed to load memories</p>
+                        <button class="btn-small btn-primary" onclick="viewMemories(${friendId}, '${escapeHtml(friendName)}')">🔄 Retry</button>
+                    </div>
+                `;
+            }
+        }
+
+        function renderMemories(container, friendId, friendName, stats, memories) {
+            const hasMemories = memories.length > 0;
+            
+            container.innerHTML = `
+                <h4 style="margin-bottom:1rem;color:#667eea;">🧠 Memories for ${escapeHtml(friendName)}</h4>
+                
+                <div class="memory-stats">
+                    <div class="stat-card">
+                        <div class="stat-value">${stats.totalMemories}</div>
+                        <div class="stat-label">Total Memories</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value">${stats.byType?.factual || 0}</div>
+                        <div class="stat-label">Factual</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value">${stats.byType?.emotional || 0}</div>
+                        <div class="stat-label">Emotional</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value">${stats.byType?.preference || 0}</div>
+                        <div class="stat-label">Preferences</div>
+                    </div>
+                </div>
+
+                ${hasMemories ? `
+                    <div class="memory-list">
+                        ${memories.map(memory => `
+                            <div class="memory-item" data-memory-id="${memory.id}">
+                                <div class="memory-content">
+                                    <div class="memory-key">${escapeHtml(memory.memoryKey)}</div>
+                                    <div class="memory-value">${escapeHtml(memory.memoryValue)}</div>
+                                    <div class="memory-meta">
+                                        <span class="memory-type ${memory.memoryType}">${memory.memoryType}</span>
+                                        <span style="font-size:0.75rem;color:#888;">
+                                            Accessed: ${memory.accessCount || 0} times
+                                            ${memory.confidenceScore ? `• Confidence: ${(memory.confidenceScore * 100).toFixed(0)}%` : ''}
+                                        </span>
+                                    </div>
+                                </div>
+                                <div class="memory-actions">
+                                    <button class="btn-icon edit" onclick="editMemory(${friendId}, ${memory.id}, '${escapeHtml(memory.memoryKey)}', '${escapeHtml(memory.memoryValue)}', '${memory.memoryType}')" title="Edit memory">✏️</button>
+                                    <button class="btn-icon delete" onclick="deleteMemory(${friendId}, ${memory.id})" title="Delete memory">🗑️</button>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                ` : `
+                    <div class="empty-state" style="padding:2rem;">
+                        <div class="empty-state-icon">📝</div>
+                        <p>No memories yet</p>
+                        <p style="font-size:0.85rem;">Chat with ${escapeHtml(friendName)} to build memories!</p>
+                    </div>
+                `}
+            `;
+        }
+
+        window.editMemory = async function(friendId, memoryId, currentKey, currentValue, currentType) {
+            const newValue = prompt('Edit memory value:', currentValue);
+            if (newValue === null || newValue === currentValue) return;
+
+            try {
+                const response = await fetch(`${API_BASE}/friends/${friendId}/memories/${memoryId}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ memory_value: newValue })
+                });
+
+                if (!response.ok) throw new Error('Failed to update memory');
+
+                showToast('✅ Memory updated!');
+                
+                // Refresh memories view
+                const friendName = document.querySelector(`.friend-item[data-id="${friendId}"] .friend-name`).textContent;
+                viewMemories(friendId, friendName);
+            } catch (error) {
+                console.error('Error updating memory:', error);
+                showToast(`❌ ${error.message}`, true);
+            }
+        };
+
+        window.deleteMemory = async function(friendId, memoryId) {
+            if (!confirm('Are you sure you want to delete this memory?')) return;
+
+            try {
+                const response = await fetch(`${API_BASE}/friends/${friendId}/memories/${memoryId}`, {
+                    method: 'DELETE'
+                });
+
+                if (!response.ok) throw new Error('Failed to delete memory');
+
+                showToast('🗑️ Memory deleted!');
+                
+                // Refresh memories view
+                const friendName = document.querySelector(`.friend-item[data-id="${friendId}"] .friend-name`).textContent;
+                viewMemories(friendId, friendName);
+            } catch (error) {
+                console.error('Error deleting memory:', error);
+                showToast(`❌ ${error.message}`, true);
+            }
+        };
 
         function escapeHtml(text) {
             if (!text) return '';
@@ -600,13 +1197,15 @@
             const friendData = {
                 name: nameInput.value.trim(),
                 persona: personaInput.value.trim(),
-                skills: skillsInput.value.trim(),
+                personalityTraits: personalityTraitsInput.value.trim(),
+                caringLevel: parseInt(caringLevelInput.value),
                 isDefault: isDefaultInput.checked
             };
 
             try {
-                const url = editId 
-                    ? `${API_BASE}/friends/${editId}` 
+                // First, save the friend (main data)
+                const url = editId
+                    ? `${API_BASE}/friends/${editId}`
                     : `${API_BASE}/friends`;
                 const method = editId ? 'PUT' : 'POST';
 
@@ -619,6 +1218,27 @@
                 if (!response.ok) {
                     const error = await response.json();
                     throw new Error(error.error || 'Failed to save friend');
+                }
+
+                const savedFriend = await response.json();
+                const friendId = editId || savedFriend.id;
+
+                // Then, save TTS configuration separately
+                const ttsConfig = {
+                    tts_enabled: ttsEnabledInput.checked,
+                    tts_voice: ttsVoiceInput.value,
+                    tts_speed: parseFloat(ttsSpeedInput.value),
+                    tts_pitch: parseFloat(ttsPitchInput.value)
+                };
+
+                const ttsResponse = await fetch(`${API_BASE}/friends/${friendId}/tts-config`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(ttsConfig)
+                });
+
+                if (!ttsResponse.ok) {
+                    console.warn('TTS config save failed, but friend was saved');
                 }
 
                 showToast(editId ? '✅ Friend updated!' : '✅ Friend created!');
@@ -634,16 +1254,30 @@
 
         window.editFriend = async function(id) {
             try {
-                const response = await fetch(`${API_BASE}/friends/${id}`);
-                if (!response.ok) throw new Error('Friend not found');
+                // Fetch friend data
+                const friendResponse = await fetch(`${API_BASE}/friends/${id}`);
+
+                if (!friendResponse.ok) throw new Error('Friend not found');
                 
-                const friend = await response.json();
+                const friend = await friendResponse.json();
                 
                 editIdInput.value = friend.id;
                 nameInput.value = friend.name;
                 personaInput.value = friend.persona;
-                skillsInput.value = friend.skills;
-                isDefaultInput.checked = friend.is_default === 1;
+                personalityTraitsInput.value = friend.personalityTraits || '';
+                caringLevelInput.value = friend.caringLevel || 5;
+                caringLevelValue.textContent = friend.caringLevel || 5;
+                caringDescription.textContent = caringDescriptions[friend.caringLevel || 5];
+                isDefaultInput.checked = friend.isDefault === 1;
+
+                // Load TTS configuration from friend data
+                ttsEnabledInput.checked = friend.ttsEnabled === 1 || friend.ttsEnabled === true;
+                ttsVoiceInput.value = friend.ttsVoice || 'alloy';
+                ttsSpeedInput.value = friend.ttsSpeed || 1.0;
+                ttsSpeedValue.textContent = parseFloat(friend.ttsSpeed || 1.0).toFixed(1);
+                ttsPitchInput.value = friend.ttsPitch || 1.0;
+                ttsPitchValue.textContent = parseFloat(friend.ttsPitch || 1.0).toFixed(1);
+                ttsConfigSection.classList.toggle('hidden', !ttsEnabledInput.checked);
 
                 formTitle.textContent = '✏️ Edit Friend';
                 submitBtn.textContent = '💾 Update Friend';
@@ -661,7 +1295,7 @@
             modal.innerHTML = `
                 <div class="modal">
                     <h3>🗑️ Delete Friend?</h3>
-                    <p>Are you sure you want to delete "<strong>${name}</strong>"? This action cannot be undone.</p>
+                    <p>Are you sure you want to delete "<strong>${name}</strong>"? This action cannot be undone and will delete all associated memories.</p>
                     <div class="modal-actions">
                         <button class="btn btn-secondary" onclick="this.closest('.modal-overlay').remove()">Cancel</button>
                         <button class="btn btn-danger" id="confirm-delete-btn">Delete</button>
@@ -704,9 +1338,23 @@
             formTitle.textContent = '➕ Add New Friend';
             submitBtn.innerHTML = '💾 Save Friend <span class="loading hidden" id="submit-loading"></span>';
             cancelBtn.classList.add('hidden');
+            caringLevelValue.textContent = '5';
+            caringDescription.textContent = caringDescriptions[5];
+            
+            // Reset TTS configuration
+            ttsEnabledInput.checked = false;
+            ttsVoiceInput.value = 'alloy';
+            ttsSpeedInput.value = 1.0;
+            ttsSpeedValue.textContent = '1.0';
+            ttsPitchInput.value = 1.0;
+            ttsPitchValue.textContent = '1.0';
+            ttsConfigSection.classList.add('hidden');
         }
 
         cancelBtn.addEventListener('click', resetForm);
+
+        // Make viewMemories available globally
+        window.viewMemories = viewMemories;
 
         loadFriends();
     </script>
