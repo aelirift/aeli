@@ -22,6 +22,118 @@ const db = new sqlite3.Database('./aeli.db', (err) => {
     }
 });
 
+// Function to generate a signature based on persona
+function generateSignature(persona, name) {
+    const personaLower = persona.toLowerCase();
+    
+    // Define signature templates based on persona traits
+    const signatures = {
+        mentor: [
+            `Guiding you to greatness — ${name}`,
+            `Here to help you grow — ${name}`,
+            `Your journey, my passion — ${name}`
+        ],
+        creative: [
+            `Dreaming in colors — ${name}`,
+            `Creating magic daily — ${name}`,
+            `Art is life — ${name}`
+        ],
+        technical: [
+            `Debugging the world — ${name}`,
+            `Code is poetry — ${name}`,
+            `Building the future — ${name}`
+        ],
+        friendly: [
+            `Your friendly companion — ${name}`,
+            `Here for you always — ${name}`,
+            `Smiles and support — ${name}`
+        ],
+        professional: [
+            `Excellence delivered — ${name}`,
+            `Professional & precise — ${name}`,
+            `Quality in every word — ${name}`
+        ],
+        funny: [
+            `Laughs guaranteed — ${name}`,
+            `Serious about fun — ${name}`,
+            `Here for the giggles — ${name}`
+        ],
+        wise: [
+            `Wisdom shared — ${name}`,
+            `Knowledge is power — ${name}`,
+            `Learning together — ${name}`
+        ]
+    };
+    
+    // Determine personality traits
+    let selectedCategory = 'friendly'; // default
+    
+    if (personaLower.includes('mentor') || personaLower.includes('teacher') || personaLower.includes('guide')) {
+        selectedCategory = 'mentor';
+    } else if (personaLower.includes('creative') || personaLower.includes('artist') || personaLower.includes('designer')) {
+        selectedCategory = 'creative';
+    } else if (personaLower.includes('code') || personaLower.includes('tech') || personaLower.includes('engineer') || personaLower.includes('developer')) {
+        selectedCategory = 'technical';
+    } else if (personaLower.includes('professional') || personaLower.includes('expert') || personaLower.includes('specialist')) {
+        selectedCategory = 'professional';
+    } else if (personaLower.includes('funny') || personaLower.includes('humor') || personaLower.includes('comedian')) {
+        selectedCategory = 'funny';
+    } else if (personaLower.includes('wise') || personaLower.includes('philosopher') || personaLower.includes('sage')) {
+        selectedCategory = 'wise';
+    }
+    
+    // Pick a random signature from the category
+    const options = signatures[selectedCategory];
+    return options[Math.floor(Math.random() * options.length)];
+}
+
+// Backfill signatures for existing friends
+function backfillSignatures() {
+    // First, check if signature column exists
+    db.all("PRAGMA table_info(friends)", [], (err, columns) => {
+        if (err) {
+            console.error('Error checking table schema:', err);
+            return;
+        }
+        
+        const hasSignatureColumn = columns.some(col => col.name === 'signature');
+        
+        if (!hasSignatureColumn) {
+            // Add signature column if it doesn't exist
+            db.run('ALTER TABLE friends ADD COLUMN signature TEXT', (err) => {
+                if (err) {
+                    console.error('Error adding signature column:', err);
+                    return;
+                }
+                console.log('Added signature column to friends table');
+                generateSignaturesForExistingFriends();
+            });
+        } else {
+            generateSignaturesForExistingFriends();
+        }
+    });
+}
+
+function generateSignaturesForExistingFriends() {
+    db.all('SELECT id, name, persona FROM friends WHERE signature IS NULL', [], (err, rows) => {
+        if (err) {
+            console.error('Error checking for friends without signatures:', err);
+            return;
+        }
+        
+        rows.forEach(friend => {
+            const signature = generateSignature(friend.persona, friend.name);
+            db.run('UPDATE friends SET signature = ? WHERE id = ?', [signature, friend.id], (err) => {
+                if (err) {
+                    console.error(`Error updating signature for friend ${friend.id}:`, err);
+                } else {
+                    console.log(`Generated signature for ${friend.name}: ${signature}`);
+                }
+            });
+        });
+    });
+}
+
 // Create tables if they don't exist
 function initDatabase() {
     db.run(`
@@ -46,6 +158,7 @@ function initDatabase() {
             name TEXT NOT NULL,
             persona TEXT NOT NULL,
             skills TEXT NOT NULL,
+            signature TEXT,
             is_default INTEGER DEFAULT 0,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -55,6 +168,8 @@ function initDatabase() {
             console.error('Error creating friends table:', err);
         } else {
             console.log('Database initialized');
+            // Backfill signatures for existing friends
+            backfillSignatures();
         }
     });
 }
@@ -182,7 +297,7 @@ app.delete('/api/connections/:id', (req, res) => {
 // Get all friends
 app.get('/api/friends', (req, res) => {
     db.all(
-        'SELECT id, name, persona, skills, is_default as isDefault, created_at, updated_at FROM friends ORDER BY is_default DESC, created_at DESC',
+        'SELECT id, name, persona, skills, signature, is_default as isDefault, created_at, updated_at FROM friends ORDER BY is_default DESC, created_at DESC',
         [],
         (err, rows) => {
             if (err) {
@@ -199,7 +314,7 @@ app.get('/api/friends', (req, res) => {
 app.get('/api/friends/:id', (req, res) => {
     const { id } = req.params;
     db.get(
-        'SELECT id, name, persona, skills, is_default as isDefault, created_at, updated_at FROM friends WHERE id = ?',
+        'SELECT id, name, persona, skills, signature, is_default as isDefault, created_at, updated_at FROM friends WHERE id = ?',
         [id],
         (err, row) => {
             if (err) {
@@ -224,6 +339,9 @@ app.post('/api/friends', (req, res) => {
 
     const isDefaultValue = isDefault ? 1 : 0;
 
+    // Generate signature based on persona
+    const signature = generateSignature(persona, name);
+
     db.serialize(() => {
         // If this is set as default, unset any existing default
         if (isDefaultValue) {
@@ -231,8 +349,8 @@ app.post('/api/friends', (req, res) => {
         }
 
         db.run(
-            'INSERT INTO friends (name, persona, skills, is_default) VALUES (?, ?, ?, ?)',
-            [name, persona, skills, isDefaultValue],
+            'INSERT INTO friends (name, persona, skills, signature, is_default) VALUES (?, ?, ?, ?, ?)',
+            [name, persona, skills, signature, isDefaultValue],
             function(err) {
                 if (err) {
                     console.error('Error creating friend:', err);
@@ -243,6 +361,7 @@ app.post('/api/friends', (req, res) => {
                         name,
                         persona,
                         skills,
+                        signature,
                         isDefault: isDefaultValue,
                         message: 'Friend created successfully'
                     });
@@ -417,7 +536,9 @@ Always stay in character and respond as ${friend.name} would.`;
 
                 res.json({
                     response: responseText,
-                    model: connection.model
+                    model: connection.model,
+                    friendName: friendName,
+                    signature: friend?.signature || null
                 });
 
             } catch (error) {

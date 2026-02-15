@@ -188,6 +188,20 @@
             color: rgba(255, 255, 255, 0.7);
         }
 
+        .message-signature {
+            font-size: 0.85rem;
+            font-style: italic;
+            color: #667eea;
+            margin: 0.5rem 0;
+            padding: 0.3rem 0;
+            border-top: 1px dashed #e0e0e0;
+        }
+
+        .message.user .message-signature {
+            color: rgba(255, 255, 255, 0.9);
+            border-top-color: rgba(255, 255, 255, 0.3);
+        }
+
         .input-area {
             padding: 1.5rem 2rem;
             border-top: 1px solid #e0e0e0;
@@ -464,6 +478,7 @@
                 if (!currentFriendId && friends.length > 0) {
                     const defaultFriend = friends.find(f => f.isDefault) || friends[0];
                     currentFriendId = defaultFriend.id;
+                    currentFriendName = defaultFriend.name;
                     friendSelect.value = currentFriendId;
                 }
             } catch (error) {
@@ -490,13 +505,14 @@
         // Handle friend selection change
         friendSelect.addEventListener('change', (e) => {
             currentFriendId = e.target.value;
-            const friendName = e.target.options[e.target.selectedIndex].text.split(' (')[0];
+            currentFriendName = e.target.options[e.target.selectedIndex].text.split(' (')[0];
+            currentFriendSignature = ''; // Reset signature for new friend
             // Clear messages when switching friends
             messagesContainer.innerHTML = `
                 <div class="empty-state">
                     <div class="empty-state-icon">💬</div>
                     <h3>Start a Conversation</h3>
-                    <p>Type a message below to begin chatting with ${escapeHtml(friendName)}</p>
+                    <p>Type a message below to begin chatting with ${escapeHtml(currentFriendName)}</p>
                 </div>
             `;
         });
@@ -562,7 +578,7 @@
 
                 const data = await response.json();
                 removeTypingIndicator();
-                addMessage('assistant', data.response);
+                addMessage('assistant', data.response, data.friendName, data.signature);
             } catch (error) {
                 removeTypingIndicator();
                 console.error('Chat error:', error);
@@ -573,7 +589,10 @@
             }
         });
 
-        function addMessage(role, content) {
+        let currentFriendName = 'AI';
+        let currentFriendSignature = '';
+
+        function addMessage(role, content, friendName = null, signature = null) {
             // Remove empty state if present
             const emptyState = messagesContainer.querySelector('.empty-state');
             if (emptyState) {
@@ -589,11 +608,34 @@
             // Convert markdown-like code blocks to HTML
             const formattedContent = formatMessage(content);
             
+            // For assistant messages, use friend name if available
+            let nameLabel = role === 'user' ? 'You' : 'AI';
+            let signatureHtml = '';
+            
+            if (role === 'assistant') {
+                if (friendName) {
+                    nameLabel = friendName;
+                    currentFriendName = friendName;
+                } else if (currentFriendName && currentFriendName !== 'AI') {
+                    nameLabel = currentFriendName;
+                }
+                
+                // Use signature if provided or fall back to current
+                if (signature) {
+                    currentFriendSignature = signature;
+                }
+                
+                if (currentFriendSignature) {
+                    signatureHtml = `<div class="message-signature">— ${escapeHtml(currentFriendSignature)}</div>`;
+                }
+            }
+            
             messageDiv.innerHTML = `
                 <div class="message-avatar">${avatar}</div>
                 <div class="message-content">
                     ${formattedContent}
-                    <div class="message-meta">${role === 'user' ? 'You' : 'AI'} • ${time}</div>
+                    ${signatureHtml}
+                    <div class="message-meta">${nameLabel} • ${time}</div>
                 </div>
             `;
             

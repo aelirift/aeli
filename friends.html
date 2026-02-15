@@ -284,6 +284,19 @@
             font-size: 0.85rem;
         }
 
+        .friend-signature {
+            margin-top: 0.8rem;
+            padding-top: 0.8rem;
+            border-top: 1px dashed #ddd;
+            font-style: italic;
+            color: #888;
+            font-size: 0.9rem;
+        }
+
+        .friend-signature::before {
+            content: '✒️ ';
+        }
+
         .empty-state {
             text-align: center;
             padding: 3rem;
@@ -558,6 +571,7 @@
                         <div class="friend-skills">
                             ${skills.map(skill => `<span class="skill-tag">${escapeHtml(skill)}</span>`).join('')}
                         </div>
+                        <div class="friend-signature">${escapeHtml(friend.signature || '')}</div>
                     </div>
                 `;
             }).join('');
