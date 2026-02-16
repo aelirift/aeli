@@ -1,3 +1,5 @@
+const textCleaningService = require('../textCleaningService');
+
 /**
  * Base TTS Provider Class
  * Abstract base class for all TTS providers
@@ -61,22 +63,13 @@ class BaseTTSProvider {
 
     /**
      * Sanitize text for TTS synthesis
+     * Uses textCleaningService to clean text before sending to TTS API
      * @param {string} text - Raw text
      * @returns {string} - Sanitized text
      */
     sanitizeText(text) {
-        if (!text || typeof text !== 'string') {
-            return '';
-        }
-        // Remove markdown, code blocks, URLs, and special characters
-        return text
-            .replace(/```[\s\S]*?```/g, 'code block omitted')  // Remove code blocks
-            .replace(/`([^`]+)`/g, '$1')  // Remove inline code markers
-            .replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '')  // Remove images
-            .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1')  // Keep link text, remove URL
-            .replace(/https?:\/\/\S+/g, 'link omitted')  // Remove URLs
-            .replace(/[*_~`#]/g, '')  // Remove markdown markers
-            .trim();
+        // Use the textCleaningService to clean text for TTS
+        return textCleaningService.cleanForTTS(text);
     }
 }
 

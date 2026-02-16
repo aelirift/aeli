@@ -14,9 +14,9 @@ class TTSConnectionService {
     async getAllConnections() {
         return new Promise((resolve, reject) => {
             this.db.all(
-                `SELECT id, name, provider, model, url, api_key, voice_list, 
-                        created_at, updated_at 
-                 FROM tts_connections 
+                `SELECT id, name, provider, model, url, api_key, voice_list, region,
+                        created_at, updated_at
+                 FROM tts_connections
                  ORDER BY created_at DESC`,
                 [],
                 (err, rows) => {
@@ -35,9 +35,9 @@ class TTSConnectionService {
     async getConnectionById(id) {
         return new Promise((resolve, reject) => {
             this.db.get(
-                `SELECT id, name, provider, model, url, api_key, voice_list, 
-                        created_at, updated_at 
-                 FROM tts_connections 
+                `SELECT id, name, provider, model, url, api_key, voice_list, region,
+                        created_at, updated_at
+                 FROM tts_connections
                  WHERE id = ?`,
                 [id],
                 (err, row) => {
@@ -54,35 +54,41 @@ class TTSConnectionService {
      * @returns {Promise<Object>}
      */
     async createConnection(connectionData) {
-        const { name, provider, model, url, apiKey, voiceList } = connectionData;
-        
+        const { name, provider, model, url, apiKey, voiceList, region } = connectionData;
+
         // Validate required fields
         if (!name || !provider || !model) {
             throw new Error('Name, provider, and model are required');
         }
 
         // Validate provider
-        const validProviders = ['openai', 'browser', 'elevenlabs', 'google'];
+        const validProviders = ['openai', 'browser', 'elevenlabs', 'gemini', 'azure', 'kokoro'];
         if (!validProviders.includes(provider)) {
             throw new Error(`Invalid provider. Must be one of: ${validProviders.join(', ')}`);
         }
 
         // Browser provider doesn't require URL or API key
-        if (provider !== 'browser' && (!url || !apiKey)) {
+        // Kokoro provider only requires URL, API key is optional
+        if (provider === 'kokoro') {
+            if (!url) {
+                throw new Error('URL is required for Kokoro provider');
+            }
+        } else if (provider !== 'browser' && (!url || !apiKey)) {
             throw new Error('URL and API key are required for non-browser providers');
         }
 
         return new Promise((resolve, reject) => {
             this.db.run(
-                `INSERT INTO tts_connections (name, provider, model, url, api_key, voice_list) 
-                 VALUES (?, ?, ?, ?, ?, ?)`,
+                `INSERT INTO tts_connections (name, provider, model, url, api_key, voice_list, region)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)`,
                 [
-                    name, 
-                    provider, 
-                    model, 
-                    url || null, 
-                    apiKey || null, 
-                    voiceList ? JSON.stringify(voiceList) : '[]'
+                    name,
+                    provider,
+                    model,
+                    url || null,
+                    apiKey || null,
+                    voiceList ? JSON.stringify(voiceList) : '[]',
+                    region || null
                 ],
                 function(err) {
                     if (err) reject(err);
@@ -109,12 +115,12 @@ class TTSConnectionService {
      * @returns {Promise<Object>}
      */
     async updateConnection(id, updates) {
-        const { name, provider, model, url, apiKey, voiceList } = updates;
-        
+        const { name, provider, model, url, apiKey, voiceList, region } = updates;
+
         // Build update fields dynamically
         const fields = [];
         const values = [];
-        
+
         if (name !== undefined) {
             fields.push('name = ?');
             values.push(name);
@@ -138,6 +144,10 @@ class TTSConnectionService {
         if (voiceList !== undefined) {
             fields.push('voice_list = ?');
             values.push(JSON.stringify(voiceList));
+        }
+        if (region !== undefined) {
+            fields.push('region = ?');
+            values.push(region);
         }
         
         if (fields.length === 0) {

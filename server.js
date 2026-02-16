@@ -12,6 +12,9 @@ const MemoryExtractor = require('./services/memoryExtractor');
 const TTSService = require('./services/ttsService');
 const TTSConnectionService = require('./services/ttsConnectionService');
 
+// Text cleaning service
+const textCleaningService = require('./services/textCleaningService');
+
 const app = express();
 const PORT = process.env.PORT || 3001;
 
@@ -294,6 +297,23 @@ function initTTSTables() {
         }
     });
 
+    // Add TTS connection ID to friends table
+    db.run(`ALTER TABLE friends ADD COLUMN tts_connection_id INTEGER DEFAULT NULL`, (err) => {
+        if (err && !err.message.includes('duplicate column')) {
+            console.error('Error adding tts_connection_id column:', err);
+        }
+    });
+
+    // Add LLM connection ID to friends table
+    db.run(`ALTER TABLE friends ADD COLUMN llm_connection_id INTEGER DEFAULT NULL`, (err) => {
+        if (err && !err.message.includes('duplicate column')) {
+            console.error('Error adding llm_connection_id column:', err);
+        }
+    });
+
+    // Create index for TTS connection lookup
+    db.run('CREATE INDEX IF NOT EXISTS idx_friends_tts_connection ON friends(tts_connection_id)');
+
     // Create TTS connections table
     db.run(`
         CREATE TABLE IF NOT EXISTS tts_connections (
@@ -537,6 +557,7 @@ app.get('/api/friends', (req, res) => {
         `SELECT id, name, persona, skills, signature, personality_traits as personalityTraits,
                 caring_level as caringLevel, is_default as isDefault,
                 tts_enabled as ttsEnabled, tts_voice as ttsVoice, tts_speed as ttsSpeed, tts_pitch as ttsPitch,
+                tts_connection_id as ttsConnectionId, llm_connection_id as llmConnectionId,
                 created_at, updated_at
          FROM friends
          ORDER BY is_default DESC, created_at DESC`,
@@ -559,6 +580,7 @@ app.get('/api/friends/:id', (req, res) => {
         `SELECT id, name, persona, skills, signature, personality_traits as personalityTraits,
                 caring_level as caringLevel, is_default as isDefault,
                 tts_enabled as ttsEnabled, tts_voice as ttsVoice, tts_speed as ttsSpeed, tts_pitch as ttsPitch,
+                tts_connection_id as ttsConnectionId, llm_connection_id as llmConnectionId,
                 created_at, updated_at
          FROM friends
          WHERE id = ?`,
@@ -578,7 +600,7 @@ app.get('/api/friends/:id', (req, res) => {
 
 // Create new friend
 app.post('/api/friends', (req, res) => {
-    const { name, persona, skills, personalityTraits, isDefault, caringLevel } = req.body;
+    const { name, persona, skills, personalityTraits, isDefault, caringLevel, ttsConnectionId, llmConnectionId } = req.body;
     
     if (!name || !persona) {
         return res.status(400).json({ error: 'Name and persona are required' });
@@ -600,8 +622,8 @@ app.post('/api/friends', (req, res) => {
         }
 
         db.run(
-            'INSERT INTO friends (name, persona, skills, signature, personality_traits, caring_level, is_default) VALUES (?, ?, ?, ?, ?, ?, ?)',
-            [name, persona, traitsValue, signature, personalityTraits || null, caringLevelValue, isDefaultValue],
+            'INSERT INTO friends (name, persona, skills, signature, personality_traits, caring_level, is_default, tts_connection_id, llm_connection_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [name, persona, traitsValue, signature, personalityTraits || null, caringLevelValue, isDefaultValue, ttsConnectionId || null, llmConnectionId || null],
             function(err) {
                 if (err) {
                     console.error('Error creating friend:', err);
@@ -616,6 +638,8 @@ app.post('/api/friends', (req, res) => {
                         personalityTraits: personalityTraits || null,
                         caringLevel: caringLevelValue,
                         isDefault: isDefaultValue,
+                        ttsConnectionId: ttsConnectionId || null,
+                        llmConnectionId: llmConnectionId || null,
                         message: 'Friend created successfully'
                     });
                 }
@@ -627,7 +651,7 @@ app.post('/api/friends', (req, res) => {
 // Update friend
 app.put('/api/friends/:id', (req, res) => {
     const { id } = req.params;
-    const { name, persona, skills, personalityTraits, isDefault, caringLevel } = req.body;
+    const { name, persona, skills, personalityTraits, isDefault, caringLevel, ttsConnectionId, llmConnectionId } = req.body;
     
     if (!name || !persona) {
         return res.status(400).json({ error: 'Name and persona are required' });
@@ -659,6 +683,16 @@ app.put('/api/friends/:id', (req, res) => {
             params.push(caringLevelValue);
         }
 
+        if (ttsConnectionId !== undefined) {
+            updateFields.push('tts_connection_id = ?');
+            params.push(ttsConnectionId || null);
+        }
+
+        if (llmConnectionId !== undefined) {
+            updateFields.push('llm_connection_id = ?');
+            params.push(llmConnectionId || null);
+        }
+
         params.push(id);
 
         db.run(
@@ -679,6 +713,8 @@ app.put('/api/friends/:id', (req, res) => {
                         personalityTraits: personalityTraits || undefined,
                         caringLevel: caringLevelValue,
                         isDefault: isDefaultValue,
+                        ttsConnectionId: ttsConnectionId || undefined,
+                        llmConnectionId: llmConnectionId || undefined,
                         message: 'Friend updated successfully'
                     });
                 }
@@ -977,9 +1013,27 @@ app.post('/api/chat', async (req, res) => {
                             caringInstruction = `\n\nYou are polite and helpful. Be respectful and considerate in your responses.`;
                         }
                         
+                        // TTS-friendly instructions for voice output
+                        let ttsInstructions = '';
+                        if (friend.tts_enabled) {
+                            ttsInstructions = `\n\nTTS OUTPUT INSTRUCTIONS (for text-to-speech) - FOLLOW THESE RULES EXACTLY:
+- Use ALL CAPS for emphasized words (e.g., "I am SO excited!", "That is AMAZING!!!")
+- Use ellipsis for dramatic pauses (e.g., "Well... that was unexpected", "I mean... I GUESS so")
+- Exaggerate expressions even more (e.g., "Wowwww!!!!", "Noooooo wayyyy!!!", "Oh my goshhhhh!!!")
+- Use repeated punctuation extensively (e.g., "What?!?!", "Yes!!!!", "No way... really????")
+- Add sound effect text that TTS can read naturally (e.g., "haha", "hehe", "mm-hmm", "hmmm", "uh-oh", "wowza")
+- Make humor VERY exaggerated with obvious verbal cues like "Oh, SUUURE" or "Yeah, RIGHT"
+- Spell out vocal sounds for emotional effect (e.g., "Awwwwww", "Ughhhhh", "Yaaayyyy", "Oooooh")
+- Use strategic pauses with commas and ellipses to create natural speech rhythm
+- When excited, use MULTIPLE exclamation marks and extended words (e.g., "This is sooooo coooool!!!!!")
+- When confused or skeptical, use extended words (e.g., "Uhhhhh...", "Hmmmm...", "Reeeally?")
+- Express laughter as readable text: "hahaha", "hehehe", "teehee", or say "I chuckle"
+- CRITICAL: Never use asterisks like *action* or parentheses like (grinning) - only use spoken words`;
+                        }
+
                         systemPrompt = `Your name is ${friend.name}. ${friend.persona}
 
-${memoryContext ? `MEMORIES ABOUT OUR CONVERSATIONS:\n${memoryContext}\n\n` : ''}${caringInstruction}
+${memoryContext ? `MEMORIES ABOUT OUR CONVERSATIONS:\n${memoryContext}\n\n` : ''}${caringInstruction}${ttsInstructions}
 
 Always stay in character and respond as ${friend.name} would.`;
                     }
@@ -994,6 +1048,9 @@ Always stay in character and respond as ${friend.name} would.`;
                     apiUrl = `${apiUrl}/chat/completions`;
                 }
 
+                // Get streaming preference from request
+                const useStreaming = req.body.stream === true;
+
                 // Build request body based on common LLM API formats
                 const requestBody = {
                     model: connection.model,
@@ -1001,8 +1058,17 @@ Always stay in character and respond as ${friend.name} would.`;
                         { role: 'system', content: systemPrompt },
                         { role: 'user', content: message }
                     ],
-                    stream: false
+                    stream: useStreaming
                 };
+
+                // Add thinking/reasoning parameter for models that support it
+                if (connection.model.includes('o1') || connection.model.includes('o3') ||
+                    connection.model.includes('claude') || connection.model.includes('gemini')) {
+                    // Enable reasoning for supported models
+                    if (connection.model.includes('claude')) {
+                        requestBody.thinking = { type: 'enabled', budget_tokens: 1024 };
+                    }
+                }
 
                 // Make request to the LLM API
                 const response = await fetch(apiUrl, {
@@ -1023,16 +1089,41 @@ Always stay in character and respond as ${friend.name} would.`;
                     });
                 }
 
+                // Handle streaming response
+                if (useStreaming) {
+                    return handleStreamingResponse(res, response, friend, friendName, relevantMemories, connection, friendId, message);
+                }
+
                 const data = await response.json();
                 
-                // Extract response text from common response formats
+                // Extract response text and thinking from common response formats
                 let responseText = '';
+                let thinkingText = '';
                 if (data.choices && data.choices[0]) {
                     // OpenAI format
                     responseText = data.choices[0].message?.content || data.choices[0].text || '';
+                    
+                    // Check for reasoning content (OpenAI o1/o3)
+                    if (data.choices[0].message?.reasoning_content) {
+                        thinkingText = data.choices[0].message.reasoning_content;
+                    }
                 } else if (data.content) {
                     // Anthropic format
-                    responseText = data.content[0]?.text || data.content;
+                    if (Array.isArray(data.content)) {
+                        // Extract thinking and text blocks
+                        for (const block of data.content) {
+                            if (block.type === 'thinking' || block.type === 'reasoning') {
+                                thinkingText += block.thinking || block.content || '';
+                            } else if (block.type === 'text') {
+                                responseText += block.text || '';
+                            }
+                        }
+                        if (!responseText) {
+                            responseText = data.content[0]?.text || '';
+                        }
+                    } else {
+                        responseText = data.content;
+                    }
                 } else if (data.response) {
                     // Generic format
                     responseText = data.response;
@@ -1040,6 +1131,14 @@ Always stay in character and respond as ${friend.name} would.`;
                     responseText = data;
                 } else {
                     responseText = JSON.stringify(data);
+                }
+                
+                // Check for thinking in various locations (Gemini, etc.)
+                if (!thinkingText && data.thinking) {
+                    thinkingText = typeof data.thinking === 'string' ? data.thinking : JSON.stringify(data.thinking);
+                }
+                if (!thinkingText && data.reasoning) {
+                    thinkingText = typeof data.reasoning === 'string' ? data.reasoning : JSON.stringify(data.reasoning);
                 }
 
                 // Store conversation for memory extraction
@@ -1079,9 +1178,12 @@ Always stay in character and respond as ${friend.name} would.`;
                     }
                 }
 
-                // Prepare response object
+                // Clean the response text for display (removes thinking and actions)
+                const cleanedResponseText = textCleaningService.cleanText(responseText);
+
+                // Prepare response object - thinking is NEVER sent to client
                 const responseData = {
-                    response: responseText,
+                    response: cleanedResponseText,
                     model: connection.model,
                     friendName: friendName,
                     signature: friend?.signature || null,
@@ -1089,9 +1191,11 @@ Always stay in character and respond as ${friend.name} would.`;
                 };
 
                 // Synthesize TTS if enabled for this friend
+                // Use cleaned text for TTS
                 if (friendId && friend && friend.tts_enabled && ttsService) {
                     try {
-                        const ttsResult = await ttsService.synthesize(responseText, parseInt(friendId));
+                        const ttsCleanedText = textCleaningService.cleanForTTS(responseText);
+                        const ttsResult = await ttsService.synthesize(ttsCleanedText, parseInt(friendId));
                         responseData.tts = ttsResult;
                     } catch (ttsError) {
                         console.error('TTS synthesis error:', ttsError);
@@ -1342,16 +1446,24 @@ app.post('/api/tts/synthesize', async (req, res) => {
         return res.status(503).json({ error: 'TTS service not available' });
     }
     const { text, friendId, connectionId } = req.body;
-    
+
     if (!text) {
         return res.status(400).json({ error: 'Text is required' });
     }
     if (!friendId) {
         return res.status(400).json({ error: 'Friend ID is required' });
     }
-    
+
     try {
-        const result = await ttsService.synthesize(text, parseInt(friendId), connectionId ? parseInt(connectionId) : null);
+        // Clean text for TTS (remove thinking and actions)
+        const cleanedText = textCleaningService.cleanForTTS(text);
+        console.log('TTS synthesis request:', {
+            originalLength: text.length,
+            cleanedLength: cleanedText.length,
+            friendId
+        });
+
+        const result = await ttsService.synthesize(cleanedText, parseInt(friendId), connectionId ? parseInt(connectionId) : null);
         res.json(result);
     } catch (error) {
         console.error('Error synthesizing TTS:', error);
@@ -1380,6 +1492,175 @@ app.get('/api/tts/audio/:filename', (req, res) => {
     res.setHeader('Content-Type', 'audio/mpeg');
     res.sendFile(filepath);
 });
+
+// Handle streaming response from LLM
+async function handleStreamingResponse(res, response, friend, friendName, relevantMemories, connection, friendId, message) {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let fullContent = '';
+    let thinkingContent = '';
+    let isInThinkBlock = false;
+    let buffer = ''; // Buffer for handling tags split across chunks
+
+    // Helper function to filter think blocks from content
+    function filterThinkBlocks(text) {
+        let result = '';
+        let i = 0;
+        
+        while (i < text.length) {
+            if (!isInThinkBlock) {
+                // Look for opening think tag
+                const thinkStart = text.indexOf('<think>', i);
+                if (thinkStart === -1) {
+                    // No think tag found, keep all remaining content
+                    result += text.slice(i);
+                    break;
+                } else {
+                    // Found think start, keep content before it
+                    result += text.slice(i, thinkStart);
+                    isInThinkBlock = true;
+                    i = thinkStart + 7; // Skip '<think>'
+                }
+            } else {
+                // Look for closing think tag
+                const thinkEnd = text.indexOf('</think>', i);
+                if (thinkEnd === -1) {
+                    // Think block not closed yet, we're done with this chunk
+                    break;
+                } else {
+                    // Found think end, skip the thinking content
+                    isInThinkBlock = false;
+                    i = thinkEnd + 8; // Skip '</think>'
+                }
+            }
+        }
+        
+        return result;
+    }
+
+    try {
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+
+            const chunk = decoder.decode(value, { stream: true });
+            const lines = chunk.split('\n');
+
+            for (const line of lines) {
+                if (line.startsWith('data: ')) {
+                    const data = line.slice(6);
+                    if (data === '[DONE]') continue;
+
+                    try {
+                        const parsed = JSON.parse(data);
+                        
+                        // Extract content from streaming response
+                        let content = '';
+                        let thinking = '';
+                        
+                        if (parsed.choices && parsed.choices[0]) {
+                            // OpenAI format
+                            content = parsed.choices[0].delta?.content || '';
+                            thinking = parsed.choices[0].delta?.reasoning_content || '';
+                        } else if (parsed.delta) {
+                            // Anthropic format
+                            if (parsed.delta.type === 'thinking' || parsed.delta.type === 'reasoning') {
+                                thinking = parsed.delta.thinking || parsed.delta.content || '';
+                            } else {
+                                content = parsed.delta.text || parsed.delta.content || '';
+                            }
+                        }
+                        
+                        // Filter out thinking content from streaming chunks
+                        if (content) {
+                            fullContent += content;
+                            
+                            // Add to buffer and process
+                            buffer += content;
+                            const cleanedContent = filterThinkBlocks(buffer);
+                            
+                            // Update buffer - keep only unprocessed content
+                            if (isInThinkBlock) {
+                                // If we're in a think block, check if we found the end
+                                const thinkEnd = buffer.indexOf('</think>');
+                                if (thinkEnd !== -1) {
+                                    // Found the end, keep only what comes after
+                                    buffer = buffer.slice(thinkEnd + 8);
+                                    isInThinkBlock = false;
+                                } else {
+                                    // Still in think block, clear buffer
+                                    buffer = '';
+                                }
+                            } else {
+                                // Check if we have an incomplete opening tag at the end
+                                const lastOpen = buffer.lastIndexOf('<think>');
+                                const lastClose = buffer.lastIndexOf('</think>');
+                                if (lastOpen > lastClose) {
+                                    // Incomplete opening tag, keep it in buffer
+                                    buffer = buffer.slice(lastOpen);
+                                } else {
+                                    buffer = '';
+                                }
+                            }
+                            
+                            // Send cleaned content to client
+                            if (cleanedContent) {
+                                res.write(`data: ${JSON.stringify({ content: cleanedContent })}\n\n`);
+                            }
+                        }
+                        
+                        // Thinking content is collected but NOT sent to client
+                        // It may be used for logging/debugging but should never be exposed
+                        if (thinking) {
+                            thinkingContent += thinking;
+                            // Intentionally NOT sending thinking to client
+                        }
+                    } catch (e) {
+                        // Ignore parse errors for incomplete chunks
+                    }
+                }
+            }
+        }
+
+        // Clean the response text for display (removes thinking and actions)
+        const cleanedResponseText = textCleaningService.cleanText(fullContent);
+
+        // Prepare final response data - thinking is NEVER sent to client
+        const finalData = {
+            done: true,
+            response: cleanedResponseText,
+            friendName: friendName,
+            signature: friend?.signature || null,
+            memoriesUsed: relevantMemories.length
+        };
+
+        // Synthesize TTS if enabled for this friend (streaming mode)
+        // Use cleaned text for TTS
+        if (friendId && friend && friend.tts_enabled && ttsService) {
+            try {
+                const ttsCleanedText = textCleaningService.cleanForTTS(fullContent);
+                const ttsResult = await ttsService.synthesize(ttsCleanedText, parseInt(friendId));
+                finalData.tts = ttsResult;
+            } catch (ttsError) {
+                console.error('TTS synthesis error (streaming):', ttsError);
+                // Don't fail the response if TTS fails
+                finalData.tts = { error: ttsError.message };
+            }
+        }
+
+        res.write(`data: ${JSON.stringify(finalData)}\n\n`);
+        res.write('data: [DONE]\n\n');
+        res.end();
+    } catch (error) {
+        console.error('Streaming error:', error);
+        res.write(`data: ${JSON.stringify({ error: error.message })}\n\n`);
+        res.end();
+    }
+}
 
 // Health check
 app.get('/api/health', (req, res) => {

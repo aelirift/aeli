@@ -1,5 +1,9 @@
 const OpenAITTSProvider = require('./providers/openaiTTS');
 const BrowserTTSProvider = require('./providers/browserTTS');
+const ElevenLabsTTSProvider = require('./providers/elevenlabsTTS');
+const GeminiTTSProvider = require('./providers/geminiTTS');
+const AzureTTSProvider = require('./providers/azureTTS');
+const KokoroTTSProvider = require('./providers/kokoroTTS');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -37,6 +41,18 @@ class TTSService {
                 case 'browser':
                     provider = new BrowserTTSProvider(connection);
                     break;
+                case 'elevenlabs':
+                    provider = new ElevenLabsTTSProvider(connection);
+                    break;
+                case 'gemini':
+                    provider = new GeminiTTSProvider(connection);
+                    break;
+                case 'azure':
+                    provider = new AzureTTSProvider(connection);
+                    break;
+                case 'kokoro':
+                    provider = new KokoroTTSProvider(connection);
+                    break;
                 default:
                     throw new Error(`Unknown TTS provider: ${connection.provider}`);
             }
@@ -65,6 +81,9 @@ class TTSService {
         let connection;
         if (connectionId) {
             connection = await this.getTTSConnection(connectionId);
+        } else if (friendConfig.tts_connection_id) {
+            // Use friend's preferred TTS connection
+            connection = await this.getTTSConnection(friendConfig.tts_connection_id);
         } else {
             connection = await this.getDefaultTTSConnection();
         }
@@ -81,20 +100,26 @@ class TTSService {
             return {
                 audioUrl: cachedAudio.audio_url,
                 cached: true,
-                provider: connection.provider
+                provider: connection.provider,
+                metadata: {
+                    voice: friendConfig.tts_voice,
+                    speed: friendConfig.tts_speed,
+                    pitch: friendConfig.tts_pitch
+                }
             };
         }
 
         // Get provider and synthesize
         const provider = this.getProvider(connection);
         
+        // Define synthesis options outside try block for access in catch
+        const synthesisOptions = {
+            voice: friendConfig.tts_voice,
+            speed: friendConfig.tts_speed,
+            pitch: friendConfig.tts_pitch
+        };
+        
         try {
-            const synthesisOptions = {
-                voice: friendConfig.tts_voice,
-                speed: friendConfig.tts_speed,
-                pitch: friendConfig.tts_pitch
-            };
-
             // Handle browser TTS differently
             if (connection.provider === 'browser') {
                 const metadata = await provider.synthesize(text, synthesisOptions);
@@ -128,7 +153,12 @@ class TTSService {
                 audioUrl: audioUrl,
                 cached: false,
                 provider: connection.provider,
-                filename: filename
+                filename: filename,
+                metadata: {
+                    voice: friendConfig.tts_voice,
+                    speed: friendConfig.tts_speed,
+                    pitch: friendConfig.tts_pitch
+                }
             };
 
         } catch (error) {
@@ -161,7 +191,7 @@ class TTSService {
     async getFriendTTSConfig(friendId) {
         return new Promise((resolve, reject) => {
             this.db.get(
-                `SELECT tts_enabled, tts_voice, tts_speed, tts_pitch 
+                `SELECT tts_enabled, tts_voice, tts_speed, tts_pitch, tts_connection_id
                  FROM friends WHERE id = ?`,
                 [friendId],
                 (err, row) => {
@@ -170,7 +200,8 @@ class TTSService {
                         tts_enabled: false,
                         tts_voice: 'alloy',
                         tts_speed: 1.0,
-                        tts_pitch: 1.0
+                        tts_pitch: 1.0,
+                        tts_connection_id: null
                     });
                 }
             );
@@ -203,6 +234,10 @@ class TTSService {
             if (config.tts_pitch !== undefined) {
                 fields.push('tts_pitch = ?');
                 values.push(Math.min(Math.max(config.tts_pitch, 0.5), 2.0));
+            }
+            if (config.tts_connection_id !== undefined) {
+                fields.push('tts_connection_id = ?');
+                values.push(config.tts_connection_id);
             }
             
             if (fields.length === 0) {

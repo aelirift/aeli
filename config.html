@@ -22,6 +22,11 @@
             background: rgba(255, 255, 255, 0.95);
             padding: 1rem 2rem;
             box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 1000;
         }
 
         .header-content {
@@ -65,7 +70,7 @@
         main {
             max-width: 900px;
             margin: 0 auto;
-            padding: 2rem;
+            padding: 5rem 2rem 2rem;
         }
 
         .page-title {
@@ -405,6 +410,21 @@
             color: #333;
         }
 
+        .provider-badge.gemini {
+            background: linear-gradient(135deg, #4285f4 0%, #34a853 50%, #fbbc04 100%);
+            color: white;
+        }
+
+        .provider-badge.azure {
+            background: linear-gradient(135deg, #0078d4 0%, #005a9e 100%);
+            color: white;
+        }
+
+        .provider-badge.kokoro {
+            background: linear-gradient(135deg, #00d2ff 0%, #3a7bd5 100%);
+            color: white;
+        }
+
         .voice-count {
             display: inline-flex;
             align-items: center;
@@ -702,9 +722,11 @@
                         <select id="tts-provider" required>
                             <option value="">Select provider...</option>
                             <option value="openai">OpenAI TTS</option>
+                            <option value="kokoro">Local Kokoro TTS</option>
                             <option value="browser">Browser TTS (Built-in)</option>
-                            <option value="elevenlabs" disabled>ElevenLabs (Coming Soon)</option>
-                            <option value="google" disabled>Google TTS (Coming Soon)</option>
+                            <option value="elevenlabs">ElevenLabs</option>
+                            <option value="gemini">Gemini TTS</option>
+                            <option value="azure">Azure Cognitive Services</option>
                         </select>
                     </div>
                 </div>
@@ -1076,22 +1098,197 @@
             `,
             
             elevenlabs: `
-                <div class="provider-info">
-                    <p>
-                        <strong>⚠️ ElevenLabs TTS (Coming Soon)</strong><br>
-                        ElevenLabs support is planned for a future release.
-                        Check back later for high-quality, expressive voice synthesis.
-                    </p>
+                <div class="field-group">
+                    <h4>ElevenLabs Configuration</h4>
+                    <div class="form-group">
+                        <label for="tts-model">Model *</label>
+                        <select id="tts-model" required>
+                            <option value="eleven_multilingual_v2">Eleven Multilingual v2</option>
+                            <option value="eleven_turbo_v2_5">Eleven Turbo v2.5</option>
+                            <option value="eleven_turbo_v2">Eleven Turbo v2</option>
+                            <option value="eleven_monolingual_v1">Eleven Monolingual v1</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="tts-url">API URL *</label>
+                        <input type="url" id="tts-url"
+                               value="https://api.elevenlabs.io/v1"
+                               placeholder="https://api.elevenlabs.io/v1"
+                               required>
+                    </div>
+                    <div class="form-group">
+                        <label for="tts-api-key">API Key *</label>
+                        <input type="password" id="tts-api-key"
+                               placeholder="Enter your ElevenLabs API key"
+                               required
+                               autocomplete="new-password">
+                        <p style="font-size: 0.8rem; color: #666; margin-top: 0.3rem;">
+                            Your API key is stored securely and never exposed to clients.
+                        </p>
+                    </div>
                 </div>
             `,
             
-            google: `
+            gemini: `
+                <div class="field-group">
+                    <h4>Gemini TTS Configuration</h4>
+                    <div class="form-group">
+                        <label for="tts-model">Model *</label>
+                        <select id="tts-model" required>
+                            <option value="gemini-2.0-flash-exp">Gemini 2.0 Flash (Experimental)</option>
+                            <option value="cloud-tts">Google Cloud TTS (Standard)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="tts-url">API URL *</label>
+                        <input type="url" id="tts-url"
+                               value="https://texttospeech.googleapis.com/v1"
+                               placeholder="https://texttospeech.googleapis.com/v1"
+                               required>
+                    </div>
+                    <div class="form-group">
+                        <label for="tts-api-key">API Key *</label>
+                        <input type="password" id="tts-api-key"
+                               placeholder="Enter your Google Cloud API key"
+                               required
+                               autocomplete="new-password">
+                        <p style="font-size: 0.8rem; color: #666; margin-top: 0.3rem;">
+                            Your API key is stored securely and never exposed to clients.
+                            <a href="https://console.cloud.google.com/apis/credentials" target="_blank" style="color: #667eea;">
+                                Get API key from Google Cloud Console
+                            </a>
+                        </p>
+                    </div>
+                </div>
+            `,
+
+            azure: `
+                <div class="field-group">
+                    <h4>Azure Cognitive Services Configuration</h4>
+                    <div class="form-group">
+                        <label for="tts-region">Region *</label>
+                        <select id="tts-region" required>
+                            <option value="">Select region...</option>
+                            <option value="eastus">East US (Virginia)</option>
+                            <option value="eastus2">East US 2 (Virginia)</option>
+                            <option value="southcentralus">South Central US (Texas)</option>
+                            <option value="westus2">West US 2 (Washington)</option>
+                            <option value="westus3">West US 3 (Arizona)</option>
+                            <option value="australiaeast">Australia East (New South Wales)</option>
+                            <option value="southeastasia">Southeast Asia (Singapore)</option>
+                            <option value="northeurope">North Europe (Ireland)</option>
+                            <option value="westeurope">West Europe (Netherlands)</option>
+                            <option value="uksouth">UK South (London)</option>
+                            <option value="centralindia">Central India (Pune)</option>
+                            <option value="japaneast">Japan East (Tokyo)</option>
+                            <option value="koreacentral">Korea Central (Seoul)</option>
+                            <option value="canadacentral">Canada Central (Toronto)</option>
+                            <option value="francecentral">France Central (Paris)</option>
+                            <option value="germanywestcentral">Germany West Central (Frankfurt)</option>
+                            <option value="norwayeast">Norway East (Oslo)</option>
+                            <option value="switzerlandnorth">Switzerland North (Zurich)</option>
+                            <option value="uaenorth">UAE North (Dubai)</option>
+                            <option value="brazilsouth">Brazil South (Sao Paulo)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="tts-model">Voice Type *</label>
+                        <select id="tts-model" required>
+                            <option value="neural">Neural (Recommended)</option>
+                            <option value="standard">Standard</option>
+                            <option value="multilingual">Multilingual</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="tts-url">API URL</label>
+                        <input type="url" id="tts-url"
+                               placeholder="Auto-generated from region"
+                               readonly>
+                        <p style="font-size: 0.8rem; color: #666; margin-top: 0.3rem;">
+                            URL will be automatically generated based on the selected region.
+                        </p>
+                    </div>
+                    <div class="form-group">
+                        <label for="tts-api-key">Subscription Key *</label>
+                        <input type="password" id="tts-api-key"
+                               placeholder="Enter your Azure Speech Services subscription key"
+                               required
+                               autocomplete="new-password">
+                        <p style="font-size: 0.8rem; color: #666; margin-top: 0.3rem;">
+                            Your subscription key is stored securely and never exposed to clients.
+                            <a href="https://portal.azure.com/#blade/Microsoft_Azure_ProjectOxford/CognitiveServicesHub/SpeechServices" target="_blank" style="color: #667eea;">
+                                Get key from Azure Portal
+                            </a>
+                        </p>
+                    </div>
+                </div>
+            `,
+            
+            kokoro: `
                 <div class="provider-info">
                     <p>
-                        <strong>⚠️ Google Cloud TTS (Coming Soon)</strong><br>
-                        Google Cloud Text-to-Speech support is planned for a future release.
-                        Check back later for WaveNet voices and multilingual support.
+                        <strong>ℹ️ Local Kokoro TTS</strong><br>
+                        Connect to a locally running Kokoro TTS API server.
+                        The API should be OpenAI-compatible and running at the specified URL.
+                        <a href="https://github.com/remsky/Kokoro-FastAPI" target="_blank" style="color: #667eea;">
+                            Learn more about Kokoro TTS
+                        </a>
                     </p>
+                </div>
+                <div class="field-group">
+                    <h4>Kokoro Configuration</h4>
+                    <div class="form-group">
+                        <label for="tts-model">Model *</label>
+                        <select id="tts-model" required>
+                            <option value="kokoro">Kokoro (Default)</option>
+                            <option value="kokoro-fastapi">Kokoro FastAPI</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="tts-url">API URL *</label>
+                        <input type="url" id="tts-url"
+                               value="http://localhost:3456"
+                               placeholder="http://localhost:3456"
+                               required>
+                        <p style="font-size: 0.8rem; color: #666; margin-top: 0.3rem;">
+                            The base URL of your local Kokoro TTS API server.
+                        </p>
+                    </div>
+                    <div class="form-group">
+                        <label for="tts-api-key">API Key</label>
+                        <input type="password" id="tts-api-key"
+                               placeholder="Optional - only if your server requires auth"
+                               autocomplete="new-password">
+                        <p style="font-size: 0.8rem; color: #666; margin-top: 0.3rem;">
+                            Most local Kokoro servers don't require an API key.
+                        </p>
+                    </div>
+                </div>
+                
+                <!-- Kokoro Test Section -->
+                <div class="field-group" id="kokoro-test-section">
+                    <h4>🧪 Test Kokoro Connection</h4>
+                    <div class="form-group">
+                        <label>Connection Status</label>
+                        <div id="kokoro-status" style="padding: 0.5rem; border-radius: 4px; background: #f0f0f0; font-size: 0.9rem;">
+                            <span class="status-dot unknown"></span> Unknown - Click "Test Health" to check connection
+                        </div>
+                    </div>
+                    <div style="display: flex; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem;">
+                        <button type="button" class="btn btn-info" id="kokoro-health-btn" onclick="testKokoroHealth()">
+                            🏥 Test Health
+                        </button>
+                        <button type="button" class="btn btn-info" id="kokoro-voices-btn" onclick="fetchKokoroVoices()">
+                            🎙️ Fetch Voices
+                        </button>
+                        <button type="button" class="btn btn-success" id="kokoro-play-btn" onclick="testKokoroSpeech()" disabled>
+                            🔊 Test Speech
+                        </button>
+                    </div>
+                    <div id="kokoro-test-result" class="hidden"></div>
+                    <div id="kokoro-audio-player" class="hidden" style="margin-top: 1rem;">
+                        <audio id="kokoro-audio" controls style="width: 100%;"></audio>
+                    </div>
                 </div>
             `
         };
@@ -1099,6 +1296,20 @@
         // Current TTS connection state
         let currentTTSConnectionId = null;
         let currentVoiceList = [];
+
+        // Update Azure URL based on selected region
+        function updateAzureUrl() {
+            const regionSelect = document.getElementById('tts-region');
+            const urlInput = document.getElementById('tts-url');
+            if (regionSelect && urlInput) {
+                const region = regionSelect.value;
+                if (region) {
+                    urlInput.value = `https://${region}.tts.speech.microsoft.com`;
+                } else {
+                    urlInput.value = '';
+                }
+            }
+        }
 
         // Initialize TTS connection management
         function initTTSConnectionManager() {
@@ -1150,13 +1361,23 @@
             // Add provider-specific fields
             if (provider && providerTemplates[provider]) {
                 ttsProviderFields.innerHTML = providerTemplates[provider];
-                
+
                 // Show voice management for providers that support it
-                if (provider === 'openai') {
+                if (provider === 'openai' || provider === 'gemini' || provider === 'azure' || provider === 'kokoro') {
                     ttsVoiceManagement.classList.remove('hidden');
                 } else {
                     ttsVoiceManagement.classList.add('hidden');
                     ttsVoiceListJson.classList.add('hidden');
+                }
+
+                // Set up region change handler for Azure
+                if (provider === 'azure') {
+                    const regionSelect = document.getElementById('tts-region');
+                    if (regionSelect) {
+                        regionSelect.addEventListener('change', updateAzureUrl);
+                        // Initialize URL
+                        updateAzureUrl();
+                    }
                 }
             } else {
                 ttsVoiceManagement.classList.add('hidden');
@@ -1260,6 +1481,11 @@
                     apiKey: getTTSFieldValue('tts-api-key') || null,
                     voiceList: currentVoiceList.length > 0 ? JSON.stringify(currentVoiceList) : '[]'
                 };
+
+                // Include region for Azure provider
+                if (provider === 'azure') {
+                    connectionData.region = getTTSFieldValue('tts-region') || 'eastus';
+                }
                 
                 // Validate required fields
                 if (!connectionData.name || !connectionData.provider) {
@@ -1267,9 +1493,13 @@
                 }
                 
                 // Browser provider doesn't need URL/API key
+                // Kokoro provider only needs URL, API key is optional
                 if (provider !== 'browser') {
-                    if (!connectionData.url || !connectionData.apiKey) {
-                        throw new Error('URL and API key are required for this provider');
+                    if (!connectionData.url) {
+                        throw new Error('URL is required for this provider');
+                    }
+                    if (provider !== 'kokoro' && !connectionData.apiKey) {
+                        throw new Error('API key is required for this provider');
                     }
                 }
                 
@@ -1360,7 +1590,14 @@
                     setTTSFieldValue('tts-model', conn.model);
                     setTTSFieldValue('tts-url', conn.url);
                     setTTSFieldValue('tts-api-key', conn.apiKey);
-                    
+
+                    // Set region for Azure provider
+                    if (conn.provider === 'azure' && conn.region) {
+                        setTTSFieldValue('tts-region', conn.region);
+                        // Update URL based on region
+                        updateAzureUrl();
+                    }
+
                     // Load voice list
                     if (conn.voice_list) {
                         try {
@@ -1614,6 +1851,294 @@
         // Preview voice (placeholder)
         window.previewVoice = function(voiceId) {
             showToast(`Voice preview for ${voiceId} would play here`, false);
+        };
+
+        // ===== KOKORO TTS TEST FUNCTIONS =====
+
+        // Get current Kokoro URL from form
+        function getKokoroUrl() {
+            const urlField = document.getElementById('tts-url');
+            return urlField ? urlField.value.trim() : 'http://localhost:3456';
+        }
+
+        // Get current Kokoro API key (if any)
+        function getKokoroApiKey() {
+            const keyField = document.getElementById('tts-api-key');
+            return keyField ? keyField.value.trim() : '';
+        }
+
+        // Update Kokoro status display
+        function updateKokoroStatus(status, message) {
+            const statusDiv = document.getElementById('kokoro-status');
+            if (!statusDiv) return;
+            
+            const statusClass = status === 'success' ? 'success' : status === 'error' ? 'error' : status === 'testing' ? 'testing' : 'unknown';
+            const statusText = status === 'success' ? 'Connected' : status === 'error' ? 'Error' : status === 'testing' ? 'Testing...' : 'Unknown';
+            
+            statusDiv.innerHTML = `<span class="status-dot ${statusClass}"></span> ${statusText}${message ? ' - ' + message : ''}`;
+            statusDiv.style.background = status === 'success' ? '#e8f5e9' : status === 'error' ? '#fee' : '#f0f0f0';
+        }
+
+        // Test Kokoro health endpoint
+        window.testKokoroHealth = async function() {
+            const editId = ttsEditIdInput.value;
+            
+            // If connection is saved, use server-side test endpoint
+            if (editId) {
+                updateKokoroStatus('testing', 'Checking health via server...');
+                try {
+                    const response = await fetch(`${API_BASE}/tts-connections/${editId}/test`);
+                    const result = await response.json();
+                    
+                    if (result.success) {
+                        updateKokoroStatus('success', 'Connection successful');
+                        showToast('✅ Kokoro connection is healthy');
+                    } else {
+                        updateKokoroStatus('error', result.message);
+                        showToast(`❌ Health check failed: ${result.message}`, true);
+                    }
+                } catch (error) {
+                    updateKokoroStatus('error', error.message);
+                    showToast(`❌ Cannot connect: ${error.message}`, true);
+                }
+                return;
+            }
+            
+            // For unsaved connections, test directly with form values
+            const url = getKokoroUrl();
+            updateKokoroStatus('testing', 'Checking health...');
+            
+            try {
+                const healthUrl = url.replace(/\/$/, '') + '/health';
+                const response = await fetch(healthUrl, {
+                    method: 'GET',
+                    headers: { 'Accept': 'application/json' }
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    updateKokoroStatus('success', `API is healthy${data.version ? ' (v' + data.version + ')' : ''}`);
+                    showToast('✅ Kokoro API is healthy');
+                } else {
+                    updateKokoroStatus('error', `HTTP ${response.status}`);
+                    showToast(`❌ Health check failed: HTTP ${response.status}`, true);
+                }
+            } catch (error) {
+                updateKokoroStatus('error', error.message);
+                showToast(`❌ Cannot connect to Kokoro: ${error.message}`, true);
+            }
+        };
+
+        // Fetch voices from Kokoro API
+        window.fetchKokoroVoices = async function() {
+            const editId = ttsEditIdInput.value;
+            
+            // If connection is saved, use server-side voices endpoint
+            if (editId) {
+                setTTSLoading(true);
+                updateKokoroStatus('testing', 'Fetching voices via server...');
+                
+                try {
+                    const response = await fetch(`${API_BASE}/tts-connections/${editId}/voices`);
+                    if (!response.ok) {
+                        throw new Error('Failed to fetch voices from server');
+                    }
+                    
+                    const voices = await response.json();
+                    
+                    if (Array.isArray(voices) && voices.length > 0) {
+                        currentVoiceList = voices;
+                        updateVoiceListDisplay();
+                        
+                        // Enable test speech button if we have voices
+                        const playBtn = document.getElementById('kokoro-play-btn');
+                        if (playBtn) {
+                            playBtn.disabled = false;
+                        }
+                        
+                        updateKokoroStatus('success', `${voices.length} voices available`);
+                        showToast(`✅ Fetched ${voices.length} voices from Kokoro`);
+                    } else {
+                        updateKokoroStatus('error', 'No voices returned');
+                        showToast('❌ No voices available', true);
+                    }
+                } catch (error) {
+                    updateKokoroStatus('error', error.message);
+                    showToast(`❌ Failed to fetch voices: ${error.message}`, true);
+                } finally {
+                    setTTSLoading(false);
+                }
+                return;
+            }
+            
+            // For unsaved connections, fetch directly from form values
+            const url = getKokoroUrl();
+            const apiKey = getKokoroApiKey();
+            
+            setTTSLoading(true);
+            updateKokoroStatus('testing', 'Fetching voices...');
+            
+            try {
+                const voicesUrl = url.replace(/\/$/, '') + '/v1/audio/voices';
+                const headers = { 'Accept': 'application/json' };
+                if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
+                
+                const response = await fetch(voicesUrl, { headers });
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                
+                const data = await response.json();
+                const voices = data.voices || data.data || data;
+                
+                if (Array.isArray(voices)) {
+                    // Format voices for our system
+                    const formattedVoices = voices.map(v => ({
+                        id: v.id || v.voice_id || v.name,
+                        name: v.name || v.id || v.voice_id,
+                        description: v.description || v.labels?.description || '',
+                        gender: v.gender || v.labels?.gender || ''
+                    }));
+                    
+                    currentVoiceList = formattedVoices;
+                    updateVoiceListDisplay();
+                    
+                    // Enable test speech button if we have voices
+                    const playBtn = document.getElementById('kokoro-play-btn');
+                    if (playBtn && formattedVoices.length > 0) {
+                        playBtn.disabled = false;
+                    }
+                    
+                    updateKokoroStatus('success', `${formattedVoices.length} voices available`);
+                    showToast(`✅ Fetched ${formattedVoices.length} voices from Kokoro`);
+                } else {
+                    throw new Error('Invalid voices response format');
+                }
+            } catch (error) {
+                updateKokoroStatus('error', error.message);
+                showToast(`❌ Failed to fetch voices: ${error.message}`, true);
+            } finally {
+                setTTSLoading(false);
+            }
+        };
+
+        // Test speech synthesis with Kokoro
+        window.testKokoroSpeech = async function() {
+            const editId = ttsEditIdInput.value;
+            
+            if (currentVoiceList.length === 0) {
+                showToast('Please fetch voices first', true);
+                return;
+            }
+            
+            const testBtn = document.getElementById('kokoro-play-btn');
+            const originalText = testBtn ? testBtn.textContent : '🔊 Test Speech';
+            if (testBtn) {
+                testBtn.disabled = true;
+                testBtn.textContent = '⏳ Generating...';
+            }
+            
+            // If connection is saved, use server-side test endpoint with audio generation
+            if (editId) {
+                try {
+                    const testText = 'Hello! This is a test of the Kokoro text-to-speech system.';
+                    
+                    const response = await fetch(`${API_BASE}/friends/test/test-tts`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            text: testText,
+                            connectionId: editId,
+                            ttsConfig: {
+                                tts_enabled: true,
+                                tts_voice: currentVoiceList[0].id,
+                                tts_speed: 1.0,
+                                tts_pitch: 1.0
+                            }
+                        })
+                    });
+                    
+                    if (!response.ok) {
+                        throw new Error('Server-side TTS test failed');
+                    }
+                    
+                    const data = await response.json();
+                    
+                    if (data.audioUrl) {
+                        const audioPlayer = document.getElementById('kokoro-audio');
+                        const playerContainer = document.getElementById('kokoro-audio-player');
+                        
+                        if (audioPlayer && playerContainer) {
+                            audioPlayer.src = data.audioUrl;
+                            playerContainer.classList.remove('hidden');
+                            audioPlayer.play();
+                            showToast('✅ Speech generated successfully!');
+                        }
+                    } else if (data.provider === 'browser' || data.fallback) {
+                        showToast('✅ Server returned browser TTS fallback', true);
+                    } else {
+                        throw new Error('No audio URL in response');
+                    }
+                } catch (error) {
+                    showToast(`❌ Speech generation failed: ${error.message}`, true);
+                } finally {
+                    if (testBtn) {
+                        testBtn.disabled = false;
+                        testBtn.textContent = originalText;
+                    }
+                }
+                return;
+            }
+            
+            // For unsaved connections, test directly with form values
+            const url = getKokoroUrl();
+            const apiKey = getKokoroApiKey();
+            
+            try {
+                const speechUrl = url.replace(/\/$/, '') + '/v1/audio/speech';
+                const headers = {
+                    'Content-Type': 'application/json'
+                };
+                if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
+                
+                const response = await fetch(speechUrl, {
+                    method: 'POST',
+                    headers,
+                    body: JSON.stringify({
+                        model: 'kokoro',
+                        voice: currentVoiceList[0].id,
+                        input: 'Hello! This is a test of the Kokoro text-to-speech system.',
+                        response_format: 'mp3'
+                    })
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                
+                // Get audio blob and play it
+                const audioBlob = await response.blob();
+                const audioUrl = URL.createObjectURL(audioBlob);
+                
+                const audioPlayer = document.getElementById('kokoro-audio');
+                const playerContainer = document.getElementById('kokoro-audio-player');
+                
+                if (audioPlayer && playerContainer) {
+                    audioPlayer.src = audioUrl;
+                    playerContainer.classList.remove('hidden');
+                    audioPlayer.play();
+                    
+                    showToast('✅ Speech generated successfully!');
+                }
+            } catch (error) {
+                showToast(`❌ Speech generation failed: ${error.message}`, true);
+            } finally {
+                if (testBtn) {
+                    testBtn.disabled = false;
+                    testBtn.textContent = originalText;
+                }
+            }
         };
 
         // Initialize TTS connection manager

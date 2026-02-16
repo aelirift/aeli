@@ -24,6 +24,11 @@
             background: rgba(255, 255, 255, 0.95);
             padding: 1rem 2rem;
             box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 1000;
         }
 
         .header-content {
@@ -97,7 +102,7 @@
             max-width: 1200px;
             width: 100%;
             margin: 0 auto;
-            padding: 2rem;
+            padding: 5rem 2rem 2rem;
             display: flex;
             flex-direction: column;
         }
@@ -119,7 +124,7 @@
             display: flex;
             flex-direction: column;
             gap: 1rem;
-            max-height: calc(100vh - 250px);
+            max-height: calc(100vh - 320px);
         }
 
         .message {
@@ -257,35 +262,97 @@
             50% { transform: scale(1.1); }
         }
 
-        .tts-global-controls {
+        /* ===== Session Controls Toolbar ===== */
+        .session-controls {
             display: flex;
             align-items: center;
             gap: 0.5rem;
-            padding: 0.5rem 1rem;
+            padding: 0.75rem 1rem;
             background: rgba(255, 255, 255, 0.95);
-            border-radius: 20px;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+            border-bottom: 1px solid #e0e0e0;
+            flex-wrap: wrap;
         }
 
-        .tts-global-controls button {
+        .session-control-group {
+            display: flex;
+            align-items: center;
+            gap: 0.3rem;
+            padding: 0.3rem 0.8rem;
+            background: #f8f9fa;
+            border-radius: 20px;
+            border: 1px solid #e0e0e0;
+        }
+
+        .session-control-group label {
+            font-size: 0.85rem;
+            color: #555;
+            font-weight: 500;
+        }
+
+        .session-toggle {
             background: none;
             border: none;
             cursor: pointer;
-            font-size: 1.2rem;
+            font-size: 1.1rem;
             padding: 0.3rem;
             border-radius: 50%;
-            transition: background 0.2s;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 32px;
+            height: 32px;
         }
 
-        .tts-global-controls button:hover {
+        .session-toggle:hover {
             background: rgba(102, 126, 234, 0.1);
         }
 
-        .tts-global-controls button.active {
+        .session-toggle.active {
             background: #667eea;
             color: white;
         }
 
+        .session-toggle:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .session-toggle.streaming.active {
+            background: #10b981;
+        }
+
+        .session-toggle.thinking.active {
+            background: #f59e0b;
+        }
+
+        .session-status {
+            font-size: 0.75rem;
+            color: #888;
+            margin-left: 0.3rem;
+        }
+
+        /* ===== Streaming Cursor Animation ===== */
+        .streaming-cursor {
+            display: inline-block;
+            width: 2px;
+            height: 1.2em;
+            background: #667eea;
+            margin-left: 2px;
+            animation: blink 1s infinite;
+            vertical-align: middle;
+        }
+
+        @keyframes blink {
+            0%, 50% { opacity: 1; }
+            51%, 100% { opacity: 0; }
+        }
+
+        .message.user .streaming-cursor {
+            background: white;
+        }
+
+        /* Memory loading indicator */
         .memory-loading {
             display: inline-flex;
             align-items: center;
@@ -479,9 +546,13 @@
                 text-align: center;
             }
 
+            .session-controls {
+                justify-content: center;
+            }
+
             .messages {
                 padding: 1rem;
-                max-height: calc(100vh - 300px);
+                max-height: calc(100vh - 380px);
             }
 
             .message-content {
@@ -512,19 +583,28 @@
                 <a href="friends.html">👥 Friends</a>
                 <a href="chat.html" class="active">💬 Chat</a>
             </nav>
-
-            <!-- Global TTS Toggle -->
-            <div class="tts-global-controls" title="Toggle TTS for all messages">
-                <button id="tts-master-toggle" onclick="toggleMasterTTS()" title="TTS Disabled">
-                    🔇
-                </button>
-                <span id="tts-status">TTS Off</span>
-            </div>
         </div>
     </header>
 
     <main>
         <div id="chat-interface" class="chat-container">
+            <!-- Session Controls Toolbar -->
+            <div class="session-controls">
+                <div class="session-control-group" title="Text-to-Speech">
+                    <button id="tts-toggle" class="session-toggle" onclick="toggleTTSSession()" title="Toggle TTS">
+                        🔇
+                    </button>
+                    <span class="session-status" id="tts-status">TTS Off</span>
+                </div>
+
+                <div class="session-control-group" title="Streaming Response">
+                    <button id="streaming-toggle" class="session-toggle streaming" onclick="toggleStreaming()" title="Toggle Streaming">
+                        📡
+                    </button>
+                    <span class="session-status" id="streaming-status">Stream Off</span>
+                </div>
+            </div>
+
             <div id="messages" class="messages">
                 <div class="empty-state">
                     <div class="empty-state-icon">💬</div>
@@ -558,6 +638,12 @@
         let currentConnectionId = null;
         let isLoading = false;
 
+        // ===== Session State Management =====
+        let sessionState = {
+            ttsEnabled: false,
+            streamingEnabled: false
+        };
+
         const friendSelect = document.getElementById('friend-select');
         const messagesContainer = document.getElementById('messages');
         const chatForm = document.getElementById('chat-form');
@@ -565,6 +651,9 @@
         const sendBtn = document.getElementById('send-btn');
         const errorContainer = document.getElementById('error-container');
 
+        // Available connections for friend-specific LLM lookup
+        let availableConnections = [];
+        
         // Load available friends and connections
         async function loadData() {
             try {
@@ -577,15 +666,15 @@
                 if (!connectionsRes.ok) throw new Error('Failed to load connections');
                 
                 const friends = await friendsRes.json();
-                const connections = await connectionsRes.json();
+                availableConnections = await connectionsRes.json();
                 
-                if (connections.length === 0) {
+                if (availableConnections.length === 0) {
                     showToast('No LLM connections configured. Add one in Config.', true);
                     return;
                 }
 
                 // Store first connection as default
-                currentConnectionId = connections[0].id;
+                currentConnectionId = availableConnections[0].id;
 
                 populateFriendSelect(friends);
                 
@@ -595,16 +684,42 @@
                     currentFriendId = defaultFriend.id;
                     currentFriendName = defaultFriend.name;
                     friendSelect.value = currentFriendId;
+                    // Set the connection ID based on friend's preference or default
+                    updateConnectionForFriend(defaultFriend);
                 }
                 
-                // Load master TTS preference and friend's TTS config
-                loadMasterTTSPPreference();
+                // Load session preferences from localStorage
+                loadSessionPreferences();
+                
+                // Load friend's TTS config
                 if (currentFriendId) {
                     await loadFriendTTSConfig(currentFriendId);
                 }
+                
+                // Update UI
+                updateSessionUI();
             } catch (error) {
                 console.error('Error loading data:', error);
                 showToast(error.message, true);
+            }
+        }
+
+        // Update connection ID based on friend's LLM preference
+        function updateConnectionForFriend(friend) {
+            if (friend.llmConnectionId && availableConnections.length > 0) {
+                // Check if the friend's preferred connection exists
+                const preferredConnection = availableConnections.find(c => c.id === friend.llmConnectionId);
+                if (preferredConnection) {
+                    currentConnectionId = friend.llmConnectionId;
+                    console.log(`Using friend's preferred LLM: ${preferredConnection.name} (${preferredConnection.model})`);
+                } else {
+                    // Fall back to default if preferred connection not found
+                    currentConnectionId = availableConnections[0].id;
+                    console.log('Friend\'s preferred LLM not found, using default');
+                }
+            } else {
+                // Use default connection
+                currentConnectionId = availableConnections[0].id;
             }
         }
 
@@ -629,13 +744,25 @@
             currentFriendName = e.target.options[e.target.selectedIndex].text.split(' (')[0];
             currentFriendSignature = ''; // Reset signature for new friend
             
-            // Load TTS configuration for the selected friend
+            // Fetch the full friend data to get LLM connection preference
             if (currentFriendId) {
+                try {
+                    const response = await fetch(`${API_BASE}/friends/${currentFriendId}`);
+                    if (response.ok) {
+                        const friend = await response.json();
+                        // Update connection based on friend's preference
+                        updateConnectionForFriend(friend);
+                    }
+                } catch (error) {
+                    console.error('Error fetching friend details:', error);
+                }
+                
+                // Load TTS configuration for the selected friend
                 await loadFriendTTSConfig(currentFriendId);
             }
             
-            // Update master TTS UI
-            updateMasterTTSUI();
+            // Update UI
+            updateSessionUI();
             
             // Clear messages when switching friends
             messagesContainer.innerHTML = `
@@ -687,7 +814,8 @@
             try {
                 const requestBody = {
                     connectionId: currentConnectionId,
-                    message: message
+                    message: message,
+                    stream: sessionState.streamingEnabled
                 };
                 
                 // Include friend ID if selected
@@ -695,22 +823,12 @@
                     requestBody.friendId = currentFriendId;
                 }
 
-                const response = await fetch(`${API_BASE}/chat`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(requestBody)
-                });
-
-                if (!response.ok) {
-                    const error = await response.json();
-                    throw new Error(error.error || 'Failed to get response');
+                // Use streaming if enabled
+                if (sessionState.streamingEnabled) {
+                    await handleStreamingRequest(requestBody);
+                } else {
+                    await handleRegularRequest(requestBody);
                 }
-
-                const data = await response.json();
-                removeTypingIndicator();
-                
-                // Pass TTS data to addMessage for auto-playback
-                addMessage('assistant', data.response, data.friendName, data.signature, data.memoriesUsed, data.tts);
             } catch (error) {
                 removeTypingIndicator();
                 console.error('Chat error:', error);
@@ -720,6 +838,176 @@
                 setLoading(false);
             }
         });
+
+        // Handle non-streaming request
+        async function handleRegularRequest(requestBody) {
+            const response = await fetch(`${API_BASE}/chat`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(requestBody)
+            });
+
+            if (!response.ok) {
+                const error = await response.json();
+                throw new Error(error.error || 'Failed to get response');
+            }
+
+            const data = await response.json();
+            removeTypingIndicator();
+            
+            // Pass TTS data and thinking content to addMessage
+            // The addMessage function will handle TTS auto-play
+            addMessage('assistant', data.response, data.friendName, data.signature, data.memoriesUsed, data.tts, data.thinking);
+        }
+
+        // Handle streaming request
+        async function handleStreamingRequest(requestBody) {
+            const response = await fetch(`${API_BASE}/chat`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(requestBody)
+            });
+
+            if (!response.ok) {
+                const error = await response.json();
+                throw new Error(error.error || 'Failed to get response');
+            }
+
+            removeTypingIndicator();
+            
+            // Create message element for streaming
+            const messageId = 'msg_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+            const messageDiv = createAssistantMessageElement(messageId, requestBody.friendId);
+            messagesContainer.appendChild(messageDiv);
+
+            const contentDiv = messageDiv.querySelector('.message-text');
+
+            let fullContent = '';
+            
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+
+            try {
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    
+                    const chunk = decoder.decode(value, { stream: true });
+                    const lines = chunk.split('\n');
+                    
+                    for (const line of lines) {
+                        if (line.startsWith('data: ')) {
+                            const data = line.slice(6);
+                            if (data === '[DONE]') continue;
+                            
+                            try {
+                                const parsed = JSON.parse(data);
+
+                                // Handle regular content (thinking is never sent from server)
+                                if (parsed.content) {
+                                    fullContent += parsed.content;
+                                    contentDiv.innerHTML = formatMessage(fullContent) + '<span class="streaming-cursor"></span>';
+                                    scrollToBottom();
+                                }
+
+                                // Handle final data
+                                if (parsed.done) {
+                                    // Remove cursor
+                                    contentDiv.innerHTML = formatMessage(fullContent);
+
+                                    // Store TTS data on message for auto-play
+                                    if (parsed.tts) {
+                                        messageDiv.setAttribute('data-tts-data', JSON.stringify(parsed.tts));
+                                    }
+
+                                    // Add TTS controls if TTS is enabled (even if no pre-generated TTS data)
+                                    if (sessionState.ttsEnabled && ttsEnabled) {
+                                        // Check if TTS controls already exist
+                                        if (!messageDiv.querySelector('.tts-controls')) {
+                                            addTTSControls(messageDiv, parsed.tts || {});
+                                        }
+                                        // Auto-play if we have valid TTS data
+                                        if (parsed.tts && !parsed.tts.error) {
+                                            autoPlayTTS(messageId);
+                                        }
+                                    }
+
+                                    // Update with final data
+                                    updateMessageMeta(messageDiv, parsed);
+                                }
+                            } catch (e) {
+                                console.error('Error parsing stream data:', e);
+                            }
+                        }
+                    }
+                }
+            } catch (error) {
+                console.error('Stream reading error:', error);
+                throw error;
+            }
+        }
+
+        // Create assistant message element for streaming
+        function createAssistantMessageElement(messageId, friendId) {
+            const emptyState = messagesContainer.querySelector('.empty-state');
+            if (emptyState) {
+                emptyState.remove();
+            }
+
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'message assistant';
+            messageDiv.setAttribute('data-message-id', messageId);
+
+            const avatar = '🤖';
+            const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            const nameLabel = currentFriendName || 'AI';
+
+            messageDiv.innerHTML = `
+                <div class="message-avatar">${avatar}</div>
+                <div class="message-content">
+                    <div class="message-header">${escapeHtml(nameLabel)} — ${time}</div>
+                    <div class="message-text"><span class="streaming-cursor"></span></div>
+                    <div class="message-meta-area"></div>
+                </div>
+            `;
+            
+            return messageDiv;
+        }
+
+        // Update message metadata after streaming
+        function updateMessageMeta(messageDiv, data) {
+            const metaArea = messageDiv.querySelector('.message-meta-area');
+            let html = '';
+            
+            if (data.signature) {
+                html += `<div class="message-signature">— ${escapeHtml(data.signature)}</div>`;
+            }
+            
+            if (data.memoriesUsed > 0) {
+                html += `<div class="memory-indicator">🧠 ${data.memoriesUsed} memory${data.memoriesUsed > 1 ? 'ies' : 'y'} used</div>`;
+            }
+            
+            metaArea.innerHTML = html;
+        }
+
+        // Add TTS controls to message
+        function addTTSControls(messageDiv, ttsData) {
+            const metaArea = messageDiv.querySelector('.message-meta-area');
+            const messageId = messageDiv.getAttribute('data-message-id');
+            
+            // Store TTS data
+            messageDiv.setAttribute('data-tts-data', JSON.stringify(ttsData));
+            
+            const ttsHtml = `
+                <div class="tts-controls">
+                    <button class="tts-btn" onclick="toggleTTS('${messageId}')" title="Play/Pause Voice" id="tts-btn-${messageId}">
+                        🔊
+                    </button>
+                </div>
+            `;
+            
+            metaArea.insertAdjacentHTML('beforeend', ttsHtml);
+        }
 
         let currentFriendName = 'AI';
         let currentFriendSignature = '';
@@ -733,28 +1021,28 @@
 
             const messageDiv = document.createElement('div');
             messageDiv.className = `message ${role}`;
-            
+
             // Generate unique message ID
             const messageId = 'msg_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
             messageDiv.setAttribute('data-message-id', messageId);
-            
+
             // Store TTS data on the message element for later use
             if (ttsData) {
                 messageDiv.setAttribute('data-tts-data', JSON.stringify(ttsData));
             }
-            
+
             const avatar = role === 'user' ? '👤' : '🤖';
             const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            
+
             // Convert markdown-like code blocks to HTML
             const formattedContent = formatMessage(content);
-            
+
             // For assistant messages, use friend name if available
             let nameLabel = role === 'user' ? 'You' : 'AI';
             let signatureHtml = '';
             let memoryHtml = '';
             let ttsHtml = '';
-            
+
             if (role === 'assistant') {
                 if (friendName) {
                     nameLabel = friendName;
@@ -762,12 +1050,12 @@
                 } else if (currentFriendName && currentFriendName !== 'AI') {
                     nameLabel = currentFriendName;
                 }
-                
+
                 // Use signature if provided or fall back to current
                 if (signature) {
                     currentFriendSignature = signature;
                 }
-                
+
                 if (currentFriendSignature) {
                     signatureHtml = `<div class="message-signature">— ${escapeHtml(currentFriendSignature)}</div>`;
                 }
@@ -777,8 +1065,9 @@
                     memoryHtml = `<div class="memory-indicator">🧠 ${memoriesUsed} memory${memoriesUsed > 1 ? 'ies' : 'y'} used</div>`;
                 }
 
-                // Add TTS controls if TTS is enabled for this friend and master toggle is on
-                if (ttsEnabled && masterTTSEnabled) {
+                // Add TTS controls if TTS is enabled for this friend and session toggle is on
+                // Always add TTS button when enabled, even if ttsData not yet available (will synthesize on demand)
+                if (sessionState.ttsEnabled && ttsEnabled) {
                     ttsHtml = `
                         <div class="tts-controls">
                             <button class="tts-btn" onclick="toggleTTS('${messageId}')" title="Play/Pause Voice" id="tts-btn-${messageId}">
@@ -788,9 +1077,9 @@
                     `;
                 }
             }
-            
+
             const displayName = role === 'user' ? 'You' : nameLabel;
-            
+
             messageDiv.innerHTML = `
                 <div class="message-avatar">${avatar}</div>
                 <div class="message-content">
@@ -801,15 +1090,17 @@
                     ${ttsHtml}
                 </div>
             `;
-            
+
             messagesContainer.appendChild(messageDiv);
             scrollToBottom();
 
-            // Auto-play TTS for assistant messages if master TTS is enabled and we have TTS data
-            if (role === 'assistant' && masterTTSEnabled && ttsData && !ttsData.error) {
+            // Auto-play TTS for assistant messages if session TTS is enabled and we have TTS data
+            // This is the single point of TTS auto-play for non-streaming responses
+            if (role === 'assistant' && sessionState.ttsEnabled && ttsEnabled && ttsData && !ttsData.error) {
                 autoPlayTTS(messageId);
             }
         }
+
 
         function formatMessage(content) {
             // Escape HTML
@@ -888,93 +1179,167 @@
             setTimeout(() => toast.remove(), 3000);
         }
 
+        // ===== Session Toggle Functions =====
+        
+        // Toggle TTS session setting
+        function toggleTTSSession() {
+            sessionState.ttsEnabled = !sessionState.ttsEnabled;
+            saveSessionPreferences();
+            updateSessionUI();
+            
+            // If turning off, stop any playing audio
+            if (!sessionState.ttsEnabled) {
+                stopTTS();
+            }
+            
+            showToast(sessionState.ttsEnabled ? 'TTS enabled' : 'TTS disabled');
+        }
+
+        // Toggle streaming
+        function toggleStreaming() {
+            sessionState.streamingEnabled = !sessionState.streamingEnabled;
+            saveSessionPreferences();
+            updateSessionUI();
+            showToast(sessionState.streamingEnabled ? 'Streaming enabled' : 'Streaming disabled');
+        }
+
+        // Update session UI
+        function updateSessionUI() {
+            // TTS Toggle
+            const ttsBtn = document.getElementById('tts-toggle');
+            const ttsStatus = document.getElementById('tts-status');
+            
+            if (sessionState.ttsEnabled && ttsEnabled) {
+                ttsBtn.textContent = '🔊';
+                ttsBtn.classList.add('active');
+                ttsBtn.title = 'TTS Enabled - Click to disable';
+                ttsStatus.textContent = 'TTS On';
+            } else if (!ttsEnabled) {
+                ttsBtn.textContent = '🔇';
+                ttsBtn.classList.remove('active');
+                ttsBtn.title = 'TTS not configured for this friend';
+                ttsStatus.textContent = 'No TTS';
+            } else {
+                ttsBtn.textContent = '🔇';
+                ttsBtn.classList.remove('active');
+                ttsBtn.title = 'TTS Disabled - Click to enable';
+                ttsStatus.textContent = 'TTS Off';
+            }
+            
+            // Streaming Toggle
+            const streamingBtn = document.getElementById('streaming-toggle');
+            const streamingStatus = document.getElementById('streaming-status');
+            
+            if (sessionState.streamingEnabled) {
+                streamingBtn.textContent = '📡';
+                streamingBtn.classList.add('active');
+                streamingBtn.title = 'Streaming Enabled - Click to disable';
+                streamingStatus.textContent = 'Stream On';
+            } else {
+                streamingBtn.textContent = '⏹️';
+                streamingBtn.classList.remove('active');
+                streamingBtn.title = 'Streaming Disabled - Click to enable';
+                streamingStatus.textContent = 'Stream Off';
+            }
+            
+        }
+
+        // Save session preferences to localStorage
+        function saveSessionPreferences() {
+            localStorage.setItem('aeli_session_prefs', JSON.stringify(sessionState));
+        }
+
+        // Load session preferences from localStorage
+        function loadSessionPreferences() {
+            const saved = localStorage.getItem('aeli_session_prefs');
+            if (saved) {
+                try {
+                    const parsed = JSON.parse(saved);
+                    sessionState = { ...sessionState, ...parsed };
+                } catch (e) {
+                    console.error('Error parsing session preferences:', e);
+                }
+            }
+        }
+
         // ===== TTS FUNCTIONS =====
         let currentAudio = null;
         let currentTTSMessageId = null;
         let ttsEnabled = false;
-        let masterTTSEnabled = false;
         let currentFriendTTSConfig = null;
 
         // Load friend's TTS configuration
         async function loadFriendTTSConfig(friendId) {
             try {
+                console.log('Loading TTS config for friend:', friendId);
                 const response = await fetch(`${API_BASE}/friends/${friendId}/tts-config`);
                 if (response.ok) {
                     currentFriendTTSConfig = await response.json();
                     ttsEnabled = currentFriendTTSConfig?.tts_enabled === 1 || currentFriendTTSConfig?.tts_enabled === true;
-                    updateMasterTTSUI();
+                    console.log('TTS config loaded:', {
+                        enabled: ttsEnabled,
+                        voice: currentFriendTTSConfig?.tts_voice,
+                        connectionId: currentFriendTTSConfig?.tts_connection_id
+                    });
+                    updateSessionUI();
+                } else {
+                    // If endpoint returns error, default to disabled
+                    console.log('TTS config endpoint returned error:', response.status);
+                    ttsEnabled = false;
+                    updateSessionUI();
                 }
             } catch (error) {
                 console.error('Error loading TTS config:', error);
                 ttsEnabled = false;
-            }
-        }
-
-        // Toggle master TTS enable/disable
-        function toggleMasterTTS() {
-            masterTTSEnabled = !masterTTSEnabled;
-            updateMasterTTSUI();
-            
-            // If turning off, stop any playing audio
-            if (!masterTTSEnabled) {
-                stopTTS();
-            }
-            
-            // Save preference to localStorage
-            localStorage.setItem('aeli_master_tts_enabled', masterTTSEnabled);
-        }
-
-        // Update master TTS UI
-        function updateMasterTTSUI() {
-            const btn = document.getElementById('tts-master-toggle');
-            const status = document.getElementById('tts-status');
-            
-            if (!btn || !status) return;
-            
-            if (masterTTSEnabled && ttsEnabled) {
-                btn.textContent = '🔊';
-                btn.title = 'TTS Enabled - Click to disable';
-                btn.classList.add('active');
-                status.textContent = 'TTS On';
-            } else if (!ttsEnabled) {
-                btn.textContent = '🔇';
-                btn.title = 'TTS not configured for this friend';
-                btn.classList.remove('active');
-                status.textContent = 'TTS Off';
-            } else {
-                btn.textContent = '🔇';
-                btn.title = 'TTS Disabled - Click to enable';
-                btn.classList.remove('active');
-                status.textContent = 'TTS Off';
+                updateSessionUI();
             }
         }
 
         // Play TTS for a message
         async function playTTS(messageId) {
+            console.log('playTTS called for message:', messageId);
+            console.log('TTS state:', { sessionEnabled: sessionState.ttsEnabled, friendEnabled: ttsEnabled });
+
             // Stop any currently playing audio
             stopTTS();
 
-            if (!masterTTSEnabled || !ttsEnabled) {
+            if (!sessionState.ttsEnabled || !ttsEnabled) {
+                console.log('TTS not enabled, skipping playback');
                 return;
             }
 
             // Get TTS data from the message element
             const messageDiv = document.querySelector(`[data-message-id="${messageId}"]`);
-            if (!messageDiv) return;
-            
+            if (!messageDiv) {
+                console.error('Message div not found:', messageId);
+                return;
+            }
+
             const ttsDataAttr = messageDiv.getAttribute('data-tts-data');
-            if (!ttsDataAttr) return;
-            
+            console.log('TTS data from message:', ttsDataAttr ? 'exists' : 'missing');
+
+            // If no TTS data, synthesize on demand
+            if (!ttsDataAttr) {
+                console.log('No TTS data, synthesizing on demand...');
+                const text = getMessageText(messageId);
+                console.log('Text to synthesize:', text?.substring(0, 50) + '...');
+                if (text) {
+                    await playTTSWithSynthesis(messageId, text);
+                }
+                return;
+            }
+
             let ttsData;
             try {
                 ttsData = JSON.parse(ttsDataAttr);
+                console.log('Parsed TTS data:', ttsData);
             } catch (e) {
                 console.error('Error parsing TTS data:', e);
                 return;
             }
-            
+
             if (ttsData.error) {
-                console.error('TTS error:', ttsData.error);
+                console.error('TTS error in data:', ttsData.error);
                 return;
             }
 
@@ -986,13 +1351,14 @@
 
                 // Play based on TTS data type
                 if (ttsData.provider === 'browser' || ttsData.fallback) {
-                    // Get text content from the message
+                    console.log('Using browser TTS');
                     const text = getMessageText(messageId);
                     await playBrowserTTS(text, ttsData.metadata);
                 } else if (ttsData.audioUrl) {
+                    console.log('Playing server audio:', ttsData.audioUrl);
                     await playServerAudio(ttsData.audioUrl);
                 } else {
-                    // Fallback: request TTS synthesis on demand
+                    console.log('No audio URL, synthesizing on demand...');
                     const text = getMessageText(messageId);
                     await playServerTTS(text);
                 }
@@ -1002,23 +1368,58 @@
             }
         }
 
+        // Strip emotes/actions from text for TTS (e.g., *shrugs*, *nods*, (grinning), (laughs))
+        function stripEmotesForTTS(text) {
+            if (!text) return '';
+            // Remove text between asterisks that represents actions/emotes
+            // Matches *word* or *multiple words* or *word with punctuation*
+            let cleanText = text.replace(/\*[^*]+\*/g, '');
+            // Remove text between parentheses that represents actions/emotes
+            // Matches (grinning), (laughs), (smiles), etc.
+            cleanText = cleanText.replace(/\([^)]*\)/g, '');
+            // Remove any thinking tags and their content
+            cleanText = cleanText.replace(/<thinking>[\s\S]*?<\/thinking>/gi, '');
+            cleanText = cleanText.replace(/<thinking>.*?<\/thinking>/gi, '');
+            // Clean up multiple spaces and trim
+            return cleanText.replace(/\s+/g, ' ').trim();
+        }
+
+        // Strip thinking content from text for TTS
+        function stripThinkingForTTS(text) {
+            if (!text) return '';
+            // Remove thinking tags and their content
+            let cleanText = text.replace(/<thinking>[\s\S]*?<\/thinking>/gi, '');
+            cleanText = cleanText.replace(/<think>[\s\S]*?<\/think>/gi, '');
+            // Also remove lines that look like thinking content (often start with specific patterns)
+            return cleanText.trim();
+        }
+
         // Get text content from a message
         function getMessageText(messageId) {
             const messageDiv = document.querySelector(`[data-message-id="${messageId}"] .message-content`);
             if (!messageDiv) return '';
-            // Get text content without the header and signature
+            // Get text content without the header, signature, thinking, and TTS controls
             const contentDiv = messageDiv.cloneNode(true);
             const header = contentDiv.querySelector('.message-header');
             const signature = contentDiv.querySelector('.message-signature');
             const memoryIndicator = contentDiv.querySelector('.memory-indicator');
             const ttsControls = contentDiv.querySelector('.tts-controls');
+            const thinkingContent = contentDiv.querySelector('.thinking-content');
+            const thinkingPlaceholder = contentDiv.querySelector('.thinking-content-placeholder');
             
             if (header) header.remove();
             if (signature) signature.remove();
             if (memoryIndicator) memoryIndicator.remove();
             if (ttsControls) ttsControls.remove();
+            if (thinkingContent) thinkingContent.remove();
+            if (thinkingPlaceholder) thinkingPlaceholder.remove();
             
-            return contentDiv.textContent.trim();
+            // Get text and strip emotes and thinking content for TTS
+            let rawText = contentDiv.textContent.trim();
+            // Strip thinking content first
+            rawText = stripThinkingForTTS(rawText);
+            // Then strip emotes
+            return stripEmotesForTTS(rawText);
         }
 
         // Play using browser Web Speech API
@@ -1054,19 +1455,35 @@
 
         // Play server-generated audio file
         async function playServerAudio(audioUrl) {
-            const audio = new Audio(audioUrl);
-            currentAudio = audio;
+            console.log('playServerAudio called with URL:', audioUrl);
             
+            // Convert relative URL to full URL if needed
+            let fullAudioUrl = audioUrl;
+            if (audioUrl.startsWith('/')) {
+                fullAudioUrl = `${window.location.origin}${audioUrl}`;
+            }
+            console.log('Full audio URL:', fullAudioUrl);
+            
+            const audio = new Audio(fullAudioUrl);
+            currentAudio = audio;
+
             return new Promise((resolve, reject) => {
+                audio.onloadeddata = () => {
+                    console.log('Audio loaded successfully');
+                };
                 audio.onended = () => {
+                    console.log('Audio playback ended');
                     clearTTSState();
                     resolve();
                 };
                 audio.onerror = (e) => {
                     console.error('Audio playback error:', e);
+                    console.error('Audio error code:', audio.error?.code);
+                    console.error('Audio error message:', audio.error?.message);
                     clearTTSState();
                     reject(new Error('Audio playback failed'));
                 };
+                console.log('Starting audio playback...');
                 audio.play().catch((err) => {
                     console.error('Audio play error:', err);
                     clearTTSState();
@@ -1077,11 +1494,15 @@
 
         // Play using server-side TTS (fallback)
         async function playServerTTS(text) {
+            // Strip emotes and thinking content before sending to TTS
+            let cleanText = stripThinkingForTTS(text);
+            cleanText = stripEmotesForTTS(cleanText);
+            
             const response = await fetch(`${API_BASE}/tts/synthesize`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    text: text,
+                    text: cleanText,
                     friendId: currentFriendId
                 })
             });
@@ -1093,9 +1514,78 @@
             const data = await response.json();
 
             if (data.provider === 'browser' || data.fallback) {
-                await playBrowserTTS(text, data.metadata);
+                await playBrowserTTS(cleanText, data.metadata);
             } else if (data.audioUrl) {
                 await playServerAudio(data.audioUrl);
+            }
+        }
+
+        // Play TTS by requesting synthesis for a message that doesn't have TTS data
+        async function playTTSWithSynthesis(messageId, text) {
+            // Stop any currently playing audio
+            stopTTS();
+
+            if (!sessionState.ttsEnabled || !ttsEnabled) {
+                return;
+            }
+
+            currentTTSMessageId = messageId;
+
+            try {
+                // Update button state
+                updateTTSButtonState(messageId, true);
+
+                // Strip emotes and thinking content from text before TTS
+                let cleanText = stripThinkingForTTS(text);
+                cleanText = stripEmotesForTTS(cleanText);
+
+                // Request TTS synthesis from server with friend's TTS config
+                const response = await fetch(`${API_BASE}/tts/synthesize`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        text: cleanText,
+                        friendId: currentFriendId
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error('TTS synthesis request failed');
+                }
+
+                const ttsData = await response.json();
+
+                // Store TTS data on message element for future use
+                const messageDiv = document.querySelector(`[data-message-id="${messageId}"]`);
+                if (messageDiv) {
+                    messageDiv.setAttribute('data-tts-data', JSON.stringify(ttsData));
+                    // Add TTS controls if not present
+                    if (!messageDiv.querySelector('.tts-controls')) {
+                        addTTSControls(messageDiv, ttsData);
+                    }
+                }
+
+                // Play based on TTS data type
+                if (ttsData.provider === 'browser' || ttsData.fallback) {
+                    await playBrowserTTS(cleanText, ttsData.metadata);
+                } else if (ttsData.audioUrl) {
+                    await playServerAudio(ttsData.audioUrl);
+                } else if (ttsData.error) {
+                    console.error('TTS error from server:', ttsData.error);
+                    // Fallback to browser TTS
+                    await playBrowserTTS(cleanText, null);
+                }
+            } catch (error) {
+                console.error('TTS synthesis error:', error);
+                // Fallback to browser TTS on error
+                try {
+                    let cleanText = stripThinkingForTTS(text);
+                    cleanText = stripEmotesForTTS(cleanText);
+                    await playBrowserTTS(cleanText, null);
+                } catch (fallbackError) {
+                    console.error('Browser TTS fallback also failed:', fallbackError);
+                    clearTTSState();
+                }
             }
         }
 
@@ -1139,29 +1629,44 @@
         }
 
         // Toggle TTS for a message
-        function toggleTTS(messageId) {
+        window.toggleTTS = function(messageId) {
             if (currentTTSMessageId === messageId) {
                 stopTTS();
             } else {
                 playTTS(messageId);
             }
-        }
+        };
+
+        // Audio context unlock - browsers require user interaction before playing audio
+        let audioContextUnlocked = false;
+        document.addEventListener('click', () => {
+            if (!audioContextUnlocked) {
+                audioContextUnlocked = true;
+                console.log('Audio context unlocked via user interaction');
+            }
+        }, { once: true });
 
         // Auto-play TTS for new assistant messages
         function autoPlayTTS(messageId) {
-            if (masterTTSEnabled && ttsEnabled) {
+            console.log('autoPlayTTS called:', {
+                messageId,
+                sessionTtsEnabled: sessionState.ttsEnabled,
+                friendTtsEnabled: ttsEnabled,
+                audioContextUnlocked
+            });
+            
+            if (sessionState.ttsEnabled && ttsEnabled) {
                 // Small delay to ensure UI is ready
-                setTimeout(() => playTTS(messageId), 300);
+                setTimeout(() => {
+                    console.log('Executing playTTS for message:', messageId);
+                    playTTS(messageId);
+                }, 300);
+            } else {
+                console.log('TTS auto-play skipped: not enabled', {
+                    sessionEnabled: sessionState.ttsEnabled,
+                    friendEnabled: ttsEnabled
+                });
             }
-        }
-
-        // Load master TTS preference from localStorage
-        function loadMasterTTSPPreference() {
-            const saved = localStorage.getItem('aeli_master_tts_enabled');
-            if (saved !== null) {
-                masterTTSEnabled = saved === 'true';
-            }
-            updateMasterTTSUI();
         }
 
         // Load data on page load

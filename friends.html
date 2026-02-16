@@ -22,6 +22,11 @@
             background: rgba(255, 255, 255, 0.95);
             padding: 1rem 2rem;
             box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 1000;
         }
 
         .header-content {
@@ -65,7 +70,7 @@
         main {
             max-width: 900px;
             margin: 0 auto;
-            padding: 2rem;
+            padding: 5rem 2rem 2rem;
         }
 
         .page-title {
@@ -758,6 +763,23 @@
                     <label for="isDefault">Make this the default friend for chat</label>
                 </div>
 
+                <!-- LLM Connection Section -->
+                <div style="border-top: 2px solid #e0e0e0; padding-top: 1.5rem; margin-top: 1.5rem;">
+                    <h3 style="color: #667eea; margin-bottom: 1rem;">🧠 LLM Connection</h3>
+                    
+                    <div class="form-group">
+                        <label for="llmConnection">
+                            Preferred LLM Connection
+                            <span class="tooltip">ℹ️
+                                <span class="tooltip-text">Select the LLM connection this friend should use. If not set, the default connection will be used.</span>
+                            </span>
+                        </label>
+                        <select id="llmConnection" style="width: 100%; padding: 0.8rem 1rem; border: 2px solid #e0e0e0; border-radius: 8px; font-size: 1rem;">
+                            <option value="">Use default connection</option>
+                        </select>
+                    </div>
+                </div>
+
                 <!-- TTS Configuration Section -->
                 <div style="border-top: 2px solid #e0e0e0; padding-top: 1.5rem; margin-top: 1.5rem;">
                     <h3 style="color: #667eea; margin-bottom: 1rem;">🔊 Voice Configuration</h3>
@@ -769,15 +791,28 @@
 
                     <div id="tts-config-section" class="hidden">
                         <div class="form-group">
+                            <label for="ttsConnection">
+                                TTS Connection
+                                <span class="tooltip">ℹ️
+                                    <span class="tooltip-text">Select the TTS connection this friend should use. If not set, the default connection will be used.</span>
+                                </span>
+                            </label>
+                            <select id="ttsConnection" style="width: 100%; padding: 0.8rem 1rem; border: 2px solid #e0e0e0; border-radius: 8px; font-size: 1rem;" onchange="onTTSConnectionChange()">
+                                <option value="">Use default connection</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
                             <label for="ttsVoice">Voice</label>
                             <select id="ttsVoice" style="width: 100%; padding: 0.8rem 1rem; border: 2px solid #e0e0e0; border-radius: 8px; font-size: 1rem;">
-                                <option value="alloy">Alloy (Neutral)</option>
-                                <option value="echo">Echo (Male)</option>
-                                <option value="fable">Fable (Female)</option>
-                                <option value="onyx">Onyx (Deep Male)</option>
-                                <option value="nova">Nova (Friendly Female)</option>
-                                <option value="shimmer">Shimmer (Young Female)</option>
+                                <option value="">Select a voice...</option>
                             </select>
+                            <p id="ttsVoiceLoading" class="hidden" style="font-size: 0.85rem; color: #666; margin-top: 0.5rem;">
+                                ⏳ Loading voices...
+                            </p>
+                            <p id="ttsVoiceError" class="hidden" style="font-size: 0.85rem; color: #e74c3c; margin-top: 0.5rem;">
+                                ❌ Failed to load voices
+                            </p>
                         </div>
 
                         <div class="form-row">
@@ -803,7 +838,7 @@
                                 <label for="ttsPitch">
                                     Pitch
                                     <span class="tooltip">ℹ️
-                                        <span class="tooltip-text">Controls the pitch of the voice. 1.0 is normal pitch.</span>
+                                        <span class="tooltip-text">Controls the pitch of the voice. 1.0 is normal pitch. Note: Not all TTS providers support pitch adjustment.</span>
                                     </span>
                                 </label>
                                 <div class="slider-container">
@@ -872,6 +907,15 @@
         const ttsPitchInput = document.getElementById('ttsPitch');
         const ttsPitchValue = document.getElementById('ttsPitchValue');
         const ttsConfigSection = document.getElementById('tts-config-section');
+        const ttsConnectionInput = document.getElementById('ttsConnection');
+        const ttsVoiceLoading = document.getElementById('ttsVoiceLoading');
+        const ttsVoiceError = document.getElementById('ttsVoiceError');
+        const llmConnectionInput = document.getElementById('llmConnection');
+
+        // Store connections for use in form
+        let availableConnections = [];
+        let availableTTSConnections = [];
+        let currentVoices = [];
 
         // Caring level descriptions
         const caringDescriptions = {
@@ -897,6 +941,9 @@
         // TTS event listeners
         ttsEnabledInput.addEventListener('change', (e) => {
             ttsConfigSection.classList.toggle('hidden', !e.target.checked);
+            if (e.target.checked && availableTTSConnections.length === 0) {
+                loadTTSConnections();
+            }
         });
 
         ttsSpeedInput.addEventListener('input', (e) => {
@@ -920,11 +967,14 @@
                 
                 const testText = `Hello! I'm ${nameInput.value || 'your AI friend'}. This is how I sound with my current voice settings.`;
                 
+                const ttsConnectionId = ttsConnectionInput.value || null;
+                
                 const response = await fetch(`${API_BASE}/friends/${friendId}/test-tts`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         text: testText,
+                        connectionId: ttsConnectionId,
                         ttsConfig: {
                             tts_enabled: ttsEnabledInput.checked,
                             tts_voice: ttsVoiceInput.value,
@@ -935,7 +985,8 @@
                 });
 
                 if (!response.ok) {
-                    throw new Error('TTS test failed');
+                    const errorData = await response.json().catch(() => ({}));
+                    throw new Error(errorData.error || 'TTS test failed');
                 }
 
                 const data = await response.json();
@@ -973,14 +1024,138 @@
             }
         }
 
+        async function loadConnections() {
+            try {
+                const response = await fetch(`${API_BASE}/connections`);
+                if (!response.ok) throw new Error('Failed to fetch connections');
+                
+                availableConnections = await response.json();
+                populateLLMConnectionDropdown();
+            } catch (error) {
+                console.error('Error loading connections:', error);
+            }
+        }
+
+        async function loadTTSConnections() {
+            try {
+                const response = await fetch(`${API_BASE}/tts-connections`);
+                if (!response.ok) throw new Error('Failed to fetch TTS connections');
+                
+                availableTTSConnections = await response.json();
+                populateTTSConnectionDropdown();
+            } catch (error) {
+                console.error('Error loading TTS connections:', error);
+            }
+        }
+
+        function populateTTSConnectionDropdown() {
+            const currentValue = ttsConnectionInput.value;
+            ttsConnectionInput.innerHTML = '<option value="">Use default connection</option>';
+            availableTTSConnections.forEach(conn => {
+                const option = document.createElement('option');
+                option.value = conn.id;
+                option.textContent = `${conn.name} (${conn.provider})`;
+                ttsConnectionInput.appendChild(option);
+            });
+            ttsConnectionInput.value = currentValue;
+        }
+
+        // Handle TTS connection change - load voices for the selected connection
+        window.onTTSConnectionChange = async function() {
+            const connectionId = ttsConnectionInput.value;
+            
+            if (!connectionId) {
+                // Use default voices for browser/OpenAI
+                populateVoiceDropdownWithDefaults();
+                return;
+            }
+            
+            // Show loading state
+            ttsVoiceLoading.classList.remove('hidden');
+            ttsVoiceError.classList.add('hidden');
+            ttsVoiceInput.disabled = true;
+            
+            try {
+                const response = await fetch(`${API_BASE}/tts-connections/${connectionId}/voices`);
+                if (!response.ok) {
+                    throw new Error('Failed to fetch voices');
+                }
+                
+                const voices = await response.json();
+                currentVoices = voices;
+                
+                if (voices.length > 0) {
+                    populateVoiceDropdown(voices);
+                } else {
+                    // Fallback to default voices if no voices returned
+                    populateVoiceDropdownWithDefaults();
+                }
+            } catch (error) {
+                console.error('Error loading voices:', error);
+                ttsVoiceError.classList.remove('hidden');
+                populateVoiceDropdownWithDefaults();
+            } finally {
+                ttsVoiceLoading.classList.add('hidden');
+                ttsVoiceInput.disabled = false;
+            }
+        };
+
+        function populateVoiceDropdown(voices) {
+            const currentValue = ttsVoiceInput.value;
+            ttsVoiceInput.innerHTML = '<option value="">Select a voice...</option>';
+            
+            voices.forEach(voice => {
+                const option = document.createElement('option');
+                option.value = voice.id;
+                option.textContent = voice.name || voice.id;
+                if (voice.description) {
+                    option.title = voice.description;
+                }
+                ttsVoiceInput.appendChild(option);
+            });
+            
+            // Try to restore previous selection
+            if (currentValue) {
+                ttsVoiceInput.value = currentValue;
+            }
+        }
+
+        function populateVoiceDropdownWithDefaults() {
+            // Default OpenAI voices
+            const defaultVoices = [
+                { id: 'alloy', name: 'Alloy (Neutral)' },
+                { id: 'echo', name: 'Echo (Male)' },
+                { id: 'fable', name: 'Fable (Female)' },
+                { id: 'onyx', name: 'Onyx (Deep Male)' },
+                { id: 'nova', name: 'Nova (Friendly Female)' },
+                { id: 'shimmer', name: 'Shimmer (Young Female)' }
+            ];
+            populateVoiceDropdown(defaultVoices);
+        }
+
+        function populateLLMConnectionDropdown() {
+            llmConnectionInput.innerHTML = '<option value="">Use default connection</option>';
+            availableConnections.forEach(conn => {
+                const option = document.createElement('option');
+                option.value = conn.id;
+                option.textContent = `${conn.name} (${conn.model})`;
+                llmConnectionInput.appendChild(option);
+            });
+        }
+
         async function loadFriends() {
             try {
                 friendsList.innerHTML = '<div style="text-align:center;padding:2rem;color:#888;">⏳ Loading friends...</div>';
                 
-                const response = await fetch(`${API_BASE}/friends`);
-                if (!response.ok) throw new Error('Failed to fetch friends');
+                // Load friends and connections in parallel
+                const [friendsResponse] = await Promise.all([
+                    fetch(`${API_BASE}/friends`),
+                    loadConnections()
+                ]);
                 
-                const friends = await response.json();
+                if (!friendsResponse.ok) throw new Error('Failed to fetch friends');
+                
+                const friends = await friendsResponse.json();
                 renderFriends(friends);
             } catch (error) {
                 console.error('Error loading friends:', error);
@@ -1011,6 +1186,10 @@
                 const caringLevel = friend.caringLevel || 5;
                 const hearts = '❤️'.repeat(Math.ceil(caringLevel / 2));
                 const ttsEnabled = friend.ttsEnabled === 1 || friend.ttsEnabled === true;
+                const hasLLMConnection = friend.llmConnectionId && availableConnections.length > 0;
+                const llmConnectionName = hasLLMConnection
+                    ? availableConnections.find(c => c.id == friend.llmConnectionId)?.name || 'Custom LLM'
+                    : null;
                 
                 return `
                     <div class="friend-item ${friend.isDefault ? 'default' : ''}" data-id="${friend.id}">
@@ -1027,6 +1206,7 @@
                             ${traits.map(trait => `<span class="trait-tag">${escapeHtml(trait)}</span>`).join('')}
                             <span class="caring-level" title="Caring Level: ${caringLevel}/10">${hearts} ${caringLevel}/10</span>
                             ${ttsEnabled ? `<span class="tts-tag" title="TTS Enabled - Voice: ${friend.ttsVoice || 'alloy'}">🔊 TTS</span>` : ''}
+                            ${llmConnectionName ? `<span class="trait-tag" style="background: #9b59b6;" title="Preferred LLM: ${escapeHtml(llmConnectionName)}">🧠 ${escapeHtml(llmConnectionName)}</span>` : ''}
                         </div>
                         <div class="friend-signature">${escapeHtml(friend.signature || '')}</div>
                         <div id="memories-container-${friend.id}" class="memory-section hidden"></div>
@@ -1199,11 +1379,13 @@
                 persona: personaInput.value.trim(),
                 personalityTraits: personalityTraitsInput.value.trim(),
                 caringLevel: parseInt(caringLevelInput.value),
-                isDefault: isDefaultInput.checked
+                isDefault: isDefaultInput.checked,
+                llmConnectionId: llmConnectionInput.value ? parseInt(llmConnectionInput.value) : null,
+                ttsConnectionId: ttsConnectionInput.value ? parseInt(ttsConnectionInput.value) : null
             };
 
             try {
-                // First, save the friend (main data)
+                // First, save the friend (main data including LLM and TTS connections)
                 const url = editId
                     ? `${API_BASE}/friends/${editId}`
                     : `${API_BASE}/friends`;
@@ -1228,7 +1410,8 @@
                     tts_enabled: ttsEnabledInput.checked,
                     tts_voice: ttsVoiceInput.value,
                     tts_speed: parseFloat(ttsSpeedInput.value),
-                    tts_pitch: parseFloat(ttsPitchInput.value)
+                    tts_pitch: parseFloat(ttsPitchInput.value),
+                    tts_connection_id: ttsConnectionInput.value ? parseInt(ttsConnectionInput.value) : null
                 };
 
                 const ttsResponse = await fetch(`${API_BASE}/friends/${friendId}/tts-config`, {
@@ -1270,14 +1453,27 @@
                 caringDescription.textContent = caringDescriptions[friend.caringLevel || 5];
                 isDefaultInput.checked = friend.isDefault === 1;
 
+                // Load LLM connection from friend data
+                llmConnectionInput.value = friend.llmConnectionId || '';
+
                 // Load TTS configuration from friend data
                 ttsEnabledInput.checked = friend.ttsEnabled === 1 || friend.ttsEnabled === true;
-                ttsVoiceInput.value = friend.ttsVoice || 'alloy';
+                ttsConnectionInput.value = friend.ttsConnectionId || '';
                 ttsSpeedInput.value = friend.ttsSpeed || 1.0;
                 ttsSpeedValue.textContent = parseFloat(friend.ttsSpeed || 1.0).toFixed(1);
                 ttsPitchInput.value = friend.ttsPitch || 1.0;
                 ttsPitchValue.textContent = parseFloat(friend.ttsPitch || 1.0).toFixed(1);
                 ttsConfigSection.classList.toggle('hidden', !ttsEnabledInput.checked);
+
+                // Load voices for the selected TTS connection
+                if (friend.ttsEnabled) {
+                    await loadTTSConnections();
+                    ttsConnectionInput.value = friend.ttsConnectionId || '';
+                    await onTTSConnectionChange();
+                    ttsVoiceInput.value = friend.ttsVoice || '';
+                } else {
+                    ttsVoiceInput.value = friend.ttsVoice || 'alloy';
+                }
 
                 formTitle.textContent = '✏️ Edit Friend';
                 submitBtn.textContent = '💾 Update Friend';
@@ -1341,14 +1537,21 @@
             caringLevelValue.textContent = '5';
             caringDescription.textContent = caringDescriptions[5];
             
+            // Reset LLM connection
+            llmConnectionInput.value = '';
+            
             // Reset TTS configuration
             ttsEnabledInput.checked = false;
-            ttsVoiceInput.value = 'alloy';
+            ttsConnectionInput.value = '';
+            ttsVoiceInput.value = '';
             ttsSpeedInput.value = 1.0;
             ttsSpeedValue.textContent = '1.0';
             ttsPitchInput.value = 1.0;
             ttsPitchValue.textContent = '1.0';
             ttsConfigSection.classList.add('hidden');
+            
+            // Reset voice dropdown to default
+            populateVoiceDropdownWithDefaults();
         }
 
         cancelBtn.addEventListener('click', resetForm);
