@@ -663,6 +663,163 @@
             border-radius: 4px;
         }
 
+        /* ===== THREE PANEL LAYOUT ===== */
+        .three-panel-layout {
+            display: grid;
+            grid-template-columns: 280px 1fr 320px;
+            gap: 1.5rem;
+            align-items: start;
+        }
+        
+        .panel {
+            background: white;
+            border-radius: 12px;
+            padding: 1.5rem;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+        }
+        
+        .panel-title {
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 1rem;
+            padding-bottom: 0.75rem;
+            border-bottom: 2px solid #f0f0f0;
+        }
+        
+        /* Left panel - Friends list */
+        .friends-panel {
+            max-height: calc(100vh - 200px);
+            overflow-y: auto;
+        }
+        
+        .friends-panel .friend-item {
+            padding: 0.75rem;
+            margin-bottom: 0.5rem;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            border: 2px solid transparent;
+        }
+        
+        .friends-panel .friend-item:hover {
+            background: #f8f9fa;
+        }
+        
+        .friends-panel .friend-item.active {
+            background: #f0f4ff;
+            border-color: #667eea;
+        }
+        
+        /* Middle panel - Edit form */
+        .edit-panel {
+            min-height: calc(100vh - 200px);
+        }
+        
+        /* Right panel - Details */
+        .details-panel {
+            max-height: calc(100vh - 200px);
+            overflow-y: auto;
+        }
+        
+        .details-section {
+            margin-bottom: 1.5rem;
+        }
+        
+        .details-section-title {
+            font-weight: 600;
+            color: #667eea;
+            margin-bottom: 0.75rem;
+            font-size: 0.95rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        
+        .memory-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+        
+        .memory-item {
+            background: #f8f9fa;
+            border-radius: 8px;
+            padding: 0.75rem;
+            margin-bottom: 0.5rem;
+            border-left: 3px solid #667eea;
+        }
+        
+        .memory-key {
+            font-weight: 600;
+            color: #333;
+            font-size: 0.9rem;
+        }
+        
+        .memory-content {
+            color: #555;
+            font-size: 0.85rem;
+            margin-top: 0.25rem;
+        }
+        
+        .memory-meta {
+            display: flex;
+            gap: 1rem;
+            font-size: 0.75rem;
+            color: #888;
+            margin-top: 0.5rem;
+        }
+        
+        .memory-actions {
+            display: flex;
+            gap: 0.5rem;
+            margin-top: 0.5rem;
+        }
+        
+        .btn-small {
+            padding: 0.3rem 0.6rem;
+            font-size: 0.75rem;
+            border-radius: 4px;
+            border: none;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .btn-small-danger {
+            background: #fee;
+            color: #c00;
+        }
+        
+        .btn-small-danger:hover {
+            background: #fcc;
+        }
+        
+        .empty-memories {
+            text-align: center;
+            padding: 1rem;
+            color: #888;
+            font-size: 0.9rem;
+        }
+        
+        /* Responsive */
+        @media (max-width: 1200px) {
+            .three-panel-layout {
+                grid-template-columns: 240px 1fr;
+            }
+            .details-panel {
+                display: none;
+            }
+        }
+        
+        @media (max-width: 768px) {
+            .three-panel-layout {
+                grid-template-columns: 1fr;
+            }
+            .friends-panel, .edit-panel, .details-panel {
+                display: block;
+            }
+        }
+        
         @media (max-width: 600px) {
             .form-row {
                 grid-template-columns: 1fr;
@@ -866,16 +1023,18 @@
                         💾 Save Friend
                         <span class="loading hidden" id="submit-loading"></span>
                     </button>
-                    <button type="button" class="btn btn-secondary hidden" id="cancel-btn">❌ Cancel</button>
+                    <button type="button" class="btn btn-secondary hidden" id="cancel-btn" onclick="cancelEdit()">❌ Cancel</button>
                 </div>
             </form>
         </div>
 
         <!-- Friends List -->
         <div class="card">
-            <h2>👥 Your Friends</h2>
+            <h2>My Friends</h2>
             <div id="friends-list" class="friends-list">
-                <!-- Friends will be loaded here -->
+                <div style="text-align: center; padding: 2rem; color: #888;">
+                    <p>Loading friends...</p>
+                </div>
             </div>
         </div>
     </main>
@@ -955,6 +1114,7 @@
         });
 
         // Test TTS function
+        // Server handles all text cleaning - we send raw text
         window.testTTS = async function() {
             const testBtn = document.getElementById('test-tts-btn');
             const originalText = testBtn.textContent;
@@ -1147,11 +1307,10 @@
             try {
                 friendsList.innerHTML = '<div style="text-align:center;padding:2rem;color:#888;">⏳ Loading friends...</div>';
                 
-                // Load friends and connections in parallel
-                const [friendsResponse] = await Promise.all([
-                    fetch(`${API_BASE}/friends`),
-                    loadConnections()
-                ]);
+                // Load friends first, then load connections separately so it doesn't block
+                const friendsResponse = await fetch(`${API_BASE}/friends`);
+                loadConnections().catch(err => console.error('Error loading connections:', err));
+                loadTTSConnections().catch(err => console.error('Error loading TTS connections:', err));
                 
                 if (!friendsResponse.ok) throw new Error('Failed to fetch friends');
                 
@@ -1169,13 +1328,93 @@
             }
         }
 
+        // Track selected friend
+        let selectedFriendId = null;
+
+        // Show add friend form
+        window.showAddFriendForm = function() {
+            selectedFriendId = null;
+            form.reset();
+            editIdInput.value = '';
+            formTitle.textContent = '➕ Add New Friend';
+            cancelBtn.classList.add('hidden');
+            document.querySelectorAll('.friend-item').forEach(el => el.classList.remove('active'));
+            document.getElementById('friend-details').innerHTML = '<p style="color: #888; text-align: center; padding: 2rem;">Select a friend to view their details</p>';
+        };
+
+        // Select a friend and show their details
+        window.selectFriend = async function(friendId, friendName) {
+            selectedFriendId = friendId;
+            
+            // Update UI to show selected
+            document.querySelectorAll('.friend-item').forEach(el => {
+                el.classList.toggle('active', el.dataset.id == friendId);
+            });
+            
+            // Load friend details including short-term memories
+            try {
+                const response = await fetch(`/api/friends/${friendId}/short-term-memories`);
+                const shortTermMemories = response.ok ? await response.json() : [];
+                
+                const detailsDiv = document.getElementById('friend-details');
+                
+                if (shortTermMemories.length === 0) {
+                    detailsDiv.innerHTML = `
+                        <div class="details-section">
+                            <div class="details-section-title">🧠 Short-term Memories</div>
+                            <p class="empty-memories">No short-term memories yet. Start chatting with this friend to build memories!</p>
+                        </div>
+                    `;
+                } else {
+                    detailsDiv.innerHTML = `
+                        <div class="details-section">
+                            <div class="details-section-title">🧠 Short-term Memories (${shortTermMemories.length})</div>
+                            <ul class="memory-list">
+                                ${shortTermMemories.map(m => `
+                                    <li class="memory-item">
+                                        <div class="memory-key">${escapeHtml(m.memory_key)}</div>
+                                        <div class="memory-content">${escapeHtml(m.memory_content)}</div>
+                                        <div class="memory-meta">
+                                            <span>📅 ${new Date(m.created_at).toLocaleDateString()}</span>
+                                            <span>🔢 Enforce: ${m.enforce_count || 0}</span>
+                                        </div>
+                                        <div class="memory-actions">
+                                            <button class="btn-small btn-small-danger" onclick="deleteShortTermMemory(${friendId}, ${m.id})">🗑️ Delete</button>
+                                        </div>
+                                    </li>
+                                `).join('')}
+                            </ul>
+                        </div>
+                    `;
+                }
+            } catch (error) {
+                console.error('Error loading friend details:', error);
+            }
+        };
+
+        // Delete short-term memory
+        window.deleteShortTermMemory = async function(friendId, memoryId) {
+            if (!confirm('Delete this memory?')) return;
+            
+            try {
+                const response = await fetch(`/api/friends/${friendId}/short-term-memories/${memoryId}`, {
+                    method: 'DELETE'
+                });
+                
+                if (response.ok && selectedFriendId) {
+                    selectFriend(selectedFriendId, '');
+                }
+            } catch (error) {
+                console.error('Error deleting memory:', error);
+            }
+        };
+
         function renderFriends(friends) {
             if (friends.length === 0) {
                 friendsList.innerHTML = `
-                    <div class="empty-state">
-                        <div class="empty-state-icon">👥</div>
-                        <p>No friends created yet.</p>
-                        <p>Create your first AI friend above!</p>
+                    <div style="text-align: center; padding: 2rem; color: #888;">
+                        <p>No friends yet.</p>
+                        <p>Click "Add New Friend" to create one!</p>
                     </div>
                 `;
                 return;
@@ -1186,30 +1425,35 @@
                 const caringLevel = friend.caringLevel || 5;
                 const hearts = '❤️'.repeat(Math.ceil(caringLevel / 2));
                 const ttsEnabled = friend.ttsEnabled === 1 || friend.ttsEnabled === true;
+                
+                // Get LLM connection name
                 const hasLLMConnection = friend.llmConnectionId && availableConnections.length > 0;
                 const llmConnectionName = hasLLMConnection
                     ? availableConnections.find(c => c.id == friend.llmConnectionId)?.name || 'Custom LLM'
                     : null;
                 
+                // Get TTS connection name
+                const hasTTSConnection = friend.ttsConnectionId && availableTTSConnections.length > 0;
+                const ttsConnectionName = hasTTSConnection
+                    ? availableTTSConnections.find(c => c.id == friend.ttsConnectionId)?.name || 'Custom TTS'
+                    : null;
+                
                 return `
                     <div class="friend-item ${friend.isDefault ? 'default' : ''}" data-id="${friend.id}">
-                        <div class="friend-header">
-                            <span class="friend-name">${escapeHtml(friend.name)} ${ttsEnabled ? '🔊' : ''}</span>
-                            <div class="friend-actions">
-                                <button class="btn-small btn-info" onclick="viewMemories(${friend.id}, '${escapeHtml(friend.name)}')">🧠 Memories</button>
-                                <button class="btn-small btn-success" onclick="editFriend(${friend.id})">✏️ Edit</button>
-                                <button class="btn-small btn-danger" onclick="confirmDelete(${friend.id}, '${escapeHtml(friend.name)}')">🗑️ Delete</button>
+                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                            <span class="friend-name" style="cursor: pointer;" onclick="selectFriend(${friend.id}, '${escapeHtml(friend.name)}')">${escapeHtml(friend.name)} ${ttsEnabled ? '🔊' : ''}</span>
+                            <div style="display: flex; gap: 0.25rem;">
+                                <button class="btn-small" style="padding: 0.2rem 0.4rem; font-size: 0.7rem;" onclick="event.stopPropagation(); editFriend(${friend.id})">✏️</button>
+                                <button class="btn-small" style="padding: 0.2rem 0.4rem; font-size: 0.7rem; color: #c00;" onclick="event.stopPropagation(); confirmDelete(${friend.id}, '${escapeHtml(friend.name)}')">🗑️</button>
                             </div>
                         </div>
-                        <div class="friend-persona">${escapeHtml(friend.persona)}</div>
-                        <div class="friend-traits">
-                            ${traits.map(trait => `<span class="trait-tag">${escapeHtml(trait)}</span>`).join('')}
-                            <span class="caring-level" title="Caring Level: ${caringLevel}/10">${hearts} ${caringLevel}/10</span>
-                            ${ttsEnabled ? `<span class="tts-tag" title="TTS Enabled - Voice: ${friend.ttsVoice || 'alloy'}">🔊 TTS</span>` : ''}
-                            ${llmConnectionName ? `<span class="trait-tag" style="background: #9b59b6;" title="Preferred LLM: ${escapeHtml(llmConnectionName)}">🧠 ${escapeHtml(llmConnectionName)}</span>` : ''}
+                        <div style="font-size: 0.75rem; color: #888; margin-top: 0.25rem;">
+                            ${hearts} ${caringLevel}/10
+                            ${llmConnectionName ? ` • 🤖 ${llmConnectionName}` : ''}
+                            ${ttsConnectionName ? ` • 🔊 ${ttsConnectionName}` : ''}
+                            ${friend.ttsVoice ? ` (${friend.ttsVoice})` : ''}
                         </div>
-                        <div class="friend-signature">${escapeHtml(friend.signature || '')}</div>
-                        <div id="memories-container-${friend.id}" class="memory-section hidden"></div>
+                        ${traits.length > 0 ? `<div style="font-size: 0.7rem; color: #666; margin-top: 0.25rem;">🏷️ ${escapeHtml(traits.join(', '))}</div>` : ''}
                     </div>
                 `;
             }).join('');
@@ -1369,6 +1613,106 @@
             setTimeout(() => toast.remove(), 3000);
         }
 
+        // Edit friend - load friend data into form
+        window.editFriend = async function(friendId) {
+            try {
+                const response = await fetch(`/api/friends/${friendId}`);
+                if (!response.ok) throw new Error('Failed to fetch friend');
+                const friend = await response.json();
+                
+                selectedFriendId = friendId;
+                editIdInput.value = friend.id;
+                nameInput.value = friend.name || '';
+                personaInput.value = friend.persona || '';
+                personalityTraitsInput.value = friend.personalityTraits || '';
+                caringLevelInput.value = friend.caringLevel || 5;
+                caringLevelValue.textContent = friend.caringLevel || 5;
+                isDefaultInput.checked = friend.isDefault === 1 || friend.isDefault === true;
+                llmConnectionInput.value = friend.llmConnectionId || '';
+                ttsEnabledInput.checked = friend.ttsEnabled === 1 || friend.ttsEnabled === true;
+                
+                if (ttsEnabledInput.checked) {
+                    ttsConfigSection.classList.remove('hidden');
+                    ttsConnectionInput.value = friend.ttsConnectionId || '';
+                    ttsVoiceInput.value = friend.ttsVoice || '';
+                    ttsSpeedInput.value = friend.ttsSpeed || 1;
+                    ttsSpeedValue.textContent = friend.ttsSpeed || 1;
+                    ttsPitchInput.value = friend.ttsPitch || 1;
+                    ttsPitchValue.textContent = friend.ttsPitch || 1;
+                }
+                
+                formTitle.textContent = '✏️ Edit Friend';
+                cancelBtn.classList.remove('hidden');
+                
+                // Update friends list selection
+                document.querySelectorAll('.friend-item').forEach(el => {
+                    el.classList.toggle('active', el.dataset.id == friendId);
+                });
+                
+                // Show memories section for this friend
+                const friendDetails = document.getElementById('friend-details');
+                if (friendDetails) {
+                    // Load memories for this friend
+                    try {
+                        const memoriesRes = await fetch(`${API_BASE}/friends/${friendId}/memories?limit=50`);
+                        const statsRes = await fetch(`${API_BASE}/friends/${friendId}/memories/stats`);
+                        
+                        const memories = memoriesRes.ok ? await memoriesRes.json() : [];
+                        const stats = statsRes.ok ? await statsRes.json() : null;
+                        
+                        if (memories.length > 0) {
+                            friendDetails.innerHTML = `
+                                <div class="details-section">
+                                    <div class="details-section-title">🧠 Memories (${memories.length})</div>
+                                    <div class="memory-stats">
+                                        <div class="stat-card">
+                                            <span class="stat-value">${stats?.total || memories.length}</span>
+                                            <span class="stat-label">Total Memories</span>
+                                        </div>
+                                    </div>
+                                    <div class="memory-list" style="max-height: 300px; overflow-y: auto; margin-top: 1rem;">
+                                        ${memories.map(m => `
+                                            <div class="memory-item" style="padding: 0.8rem; border-bottom: 1px solid #eee;">
+                                                <div class="memory-key" style="font-weight: 600;">${escapeHtml(m.memoryKey)}</div>
+                                                <div class="memory-content" style="color: #555; margin-top: 0.25rem;">${escapeHtml(m.memoryValue)}</div>
+                                                <div class="memory-meta" style="display: flex; gap: 0.5rem; margin-top: 0.5rem;">
+                                                    <span class="memory-type ${m.memoryType}" style="font-size: 0.7rem; padding: 0.1rem 0.3rem; border-radius: 3px;">${m.memoryType}</span>
+                                                    <span style="font-size: 0.75rem; color: #888;">Accessed: ${m.accessCount || 0} times</span>
+                                                </div>
+                                            </div>
+                                        `).join('')}
+                                    </div>
+                                </div>
+                            `;
+                        } else {
+                            friendDetails.innerHTML = `
+                                <div class="details-section">
+                                    <div class="details-section-title">🧠 Memories</div>
+                                    <p class="empty-memories">No memories yet. Chat with ${escapeHtml(friend.name)} to build memories!</p>
+                                </div>
+                            `;
+                        }
+                    } catch (err) {
+                        console.error('Error loading memories:', err);
+                        friendDetails.innerHTML = `
+                            <div class="details-section">
+                                <div class="details-section-title">🧠 Memories</div>
+                                <p class="empty-memories">Could not load memories.</p>
+                            </div>
+                        `;
+                    }
+                }
+            } catch (error) {
+                console.error('Error loading friend:', error);
+                showToast('Failed to load friend data', true);
+            }
+        };
+
+        // Cancel editing
+        window.cancelEdit = function() {
+            showAddFriendForm();
+        };
+
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
             setLoading(true);
@@ -1480,6 +1824,59 @@
                 cancelBtn.classList.remove('hidden');
                 
                 form.scrollIntoView({ behavior: 'smooth' });
+
+                // Load memories for this friend
+                const friendDetails = document.getElementById('friend-details');
+                if (friendDetails) {
+                    try {
+                        const memoriesRes = await fetch(`${API_BASE}/friends/${id}/memories?limit=50`);
+                        const statsRes = await fetch(`${API_BASE}/friends/${id}/memories/stats`);
+
+                        const memories = memoriesRes.ok ? await memoriesRes.json() : [];
+                        const stats = statsRes.ok ? await statsRes.json() : null;
+
+                        if (memories.length > 0) {
+                            friendDetails.innerHTML = `
+                                <div class="details-section">
+                                    <div class="details-section-title">🧠 Memories (${memories.length})</div>
+                                    <div class="memory-stats">
+                                        <div class="stat-card">
+                                            <span class="stat-value">${stats?.total || memories.length}</span>
+                                            <span class="stat-label">Total Memories</span>
+                                        </div>
+                                    </div>
+                                    <div class="memory-list" style="max-height: 300px; overflow-y: auto; margin-top: 1rem;">
+                                        ${memories.map(m => `
+                                            <div class="memory-item" style="padding: 0.8rem; border-bottom: 1px solid #eee;">
+                                                <div class="memory-key" style="font-weight: 600;">${escapeHtml(m.memoryKey)}</div>
+                                                <div class="memory-content" style="color: #555; margin-top: 0.25rem;">${escapeHtml(m.memoryValue)}</div>
+                                                <div class="memory-meta" style="display: flex; gap: 0.5rem; margin-top: 0.5rem;">
+                                                    <span class="memory-type ${m.memoryType}" style="font-size: 0.7rem; padding: 0.1rem 0.3rem; border-radius: 3px;">${m.memoryType}</span>
+                                                    <span style="font-size: 0.75rem; color: #888;">Accessed: ${m.accessCount || 0} times</span>
+                                                </div>
+                                            </div>
+                                        `).join('')}
+                                    </div>
+                                </div>
+                            `;
+                        } else {
+                            friendDetails.innerHTML = `
+                                <div class="details-section">
+                                    <div class="details-section-title">🧠 Memories</div>
+                                    <p class="empty-memories">No memories yet. Chat with ${escapeHtml(friend.name)} to build memories!</p>
+                                </div>
+                            `;
+                        }
+                    } catch (err) {
+                        console.error('Error loading memories:', err);
+                        friendDetails.innerHTML = `
+                            <div class="details-section">
+                                <div class="details-section-title">🧠 Memories</div>
+                                <p class="empty-memories">Could not load memories.</p>
+                            </div>
+                        `;
+                    }
+                }
             } catch (error) {
                 showToast(`❌ ${error.message}`, true);
             }

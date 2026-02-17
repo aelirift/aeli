@@ -7,6 +7,7 @@ const cors = require('cors');
 // Memory system imports
 const MemoryService = require('./services/memoryService');
 const MemoryExtractor = require('./services/memoryExtractor');
+const ConversationMemoryService = require('./services/conversationMemoryService');
 
 // TTS system imports
 const TTSService = require('./services/ttsService');
@@ -15,16 +16,27 @@ const TTSConnectionService = require('./services/ttsConnectionService');
 // Text cleaning service
 const textCleaningService = require('./services/textCleaningService');
 
+// Email system imports
+const GmailService = require('./services/gmailService');
+const EmailPollingService = require('./services/emailPollingService');
+const EmailSummarizer = require('./services/emailSummarizer');
+
 const app = express();
 const PORT = process.env.PORT || 3001;
 
 // Initialize memory system services (will be set after DB init)
 let memoryService = null;
 let memoryExtractor = null;
+let conversationMemoryService = null;
 
 // Initialize TTS system services (will be set after DB init)
 let ttsService = null;
 let ttsConnectionService = null;
+
+// Initialize Email system services (will be set after DB init)
+let gmailService = null;
+let emailPollingService = null;
+let emailSummarizer = null;
 
 // Middleware
 app.use(cors());
@@ -32,12 +44,39 @@ app.use(bodyParser.json());
 app.use(express.static('.'));
 
 // Initialize SQLite database
+let dbReady = false;
 const db = new sqlite3.Database('./aeli.db', (err) => {
     if (err) {
         console.error('Error opening database:', err);
     } else {
         console.log('Connected to SQLite database');
-        initDatabase();
+        // Don't mark as ready yet - wait for all tables and services to be initialized
+        
+        // Use serialize to ensure sequential execution
+        db.serialize(() => {
+            initDatabase();
+        });
+    }
+});
+
+// Middleware to wait for database and services to be ready
+app.use((req, res, next) => {
+    if (!dbReady) {
+        // Wait for database initialization
+        const checkReady = setInterval(() => {
+            if (dbReady) {
+                clearInterval(checkReady);
+                next();
+            }
+        }, 100);
+        
+        // Timeout after 30 seconds
+        setTimeout(() => {
+            clearInterval(checkReady);
+            res.status(503).json({ error: 'Server still initializing, please try again' });
+        }, 30000);
+    } else {
+        next();
     }
 });
 
@@ -232,19 +271,20 @@ function initMemoryTables() {
             console.error('Error creating memories table:', err);
         } else {
             console.log('Memories table initialized');
+            
+            // Create indexes
+            db.run('CREATE INDEX IF NOT EXISTS idx_memories_friend_id ON memories(friend_id)');
+            db.run('CREATE INDEX IF NOT EXISTS idx_memories_key ON memories(memory_key)');
+            db.run('CREATE INDEX IF NOT EXISTS idx_memories_last_accessed ON memories(last_accessed)');
+            db.run('CREATE INDEX IF NOT EXISTS idx_memories_type ON memories(memory_type)');
+            
             // Initialize memory services
             memoryService = new MemoryService(db);
             memoryExtractor = new MemoryExtractor(db);
-            // Initialize TTS tables and services
-            initTTSTables();
+            conversationMemoryService = new ConversationMemoryService(db, null);
+            console.log('Conversation memory service initialized');
         }
     });
-
-    // Create indexes
-    db.run('CREATE INDEX IF NOT EXISTS idx_memories_friend_id ON memories(friend_id)');
-    db.run('CREATE INDEX IF NOT EXISTS idx_memories_key ON memories(memory_key)');
-    db.run('CREATE INDEX IF NOT EXISTS idx_memories_last_accessed ON memories(last_accessed)');
-    db.run('CREATE INDEX IF NOT EXISTS idx_memories_type ON memories(memory_type)');
 
     // Conversations table
     db.run(`
@@ -262,125 +302,229 @@ function initMemoryTables() {
             console.error('Error creating conversations table:', err);
         } else {
             console.log('Conversations table initialized');
+            
+            // Conversation indexes
+            db.run('CREATE INDEX IF NOT EXISTS idx_conversations_friend_id ON conversations(friend_id)');
+            db.run('CREATE INDEX IF NOT EXISTS idx_conversations_created_at ON conversations(created_at)');
         }
     });
-
-    // Conversation indexes
-    db.run('CREATE INDEX IF NOT EXISTS idx_conversations_friend_id ON conversations(friend_id)');
-    db.run('CREATE INDEX IF NOT EXISTS idx_conversations_created_at ON conversations(created_at)');
+    
+    // Initialize Email system tables
+    initEmailTables();
 }
 
 // Initialize TTS system tables
 function initTTSTables() {
-    // Add TTS columns to friends table
-    db.run(`ALTER TABLE friends ADD COLUMN tts_enabled BOOLEAN DEFAULT FALSE`, (err) => {
+    // Add TTS columns to friends table - chain them properly
+    db.run(`ALTER TABLE friends ADD COLUMN tts_enabled BOOLEAN DEFAULT FALSE`, function(err) {
         if (err && !err.message.includes('duplicate column')) {
             console.error('Error adding tts_enabled column:', err);
         }
+        
+        db.run(`ALTER TABLE friends ADD COLUMN tts_voice TEXT DEFAULT 'alloy'`, function(err) {
+            if (err && !err.message.includes('duplicate column')) {
+                console.error('Error adding tts_voice column:', err);
+            }
+            
+            db.run(`ALTER TABLE friends ADD COLUMN tts_speed REAL DEFAULT 1.0`, function(err) {
+                if (err && !err.message.includes('duplicate column')) {
+                    console.error('Error adding tts_speed column:', err);
+                }
+                
+                db.run(`ALTER TABLE friends ADD COLUMN tts_pitch REAL DEFAULT 1.0`, function(err) {
+                    if (err && !err.message.includes('duplicate column')) {
+                        console.error('Error adding tts_pitch column:', err);
+                    }
+                    
+                    db.run(`ALTER TABLE friends ADD COLUMN tts_connection_id INTEGER DEFAULT NULL`, function(err) {
+                        if (err && !err.message.includes('duplicate column')) {
+                            console.error('Error adding tts_connection_id column:', err);
+                        }
+                        
+                        db.run(`ALTER TABLE friends ADD COLUMN llm_connection_id INTEGER DEFAULT NULL`, function(err) {
+                            if (err && !err.message.includes('duplicate column')) {
+                                console.error('Error adding llm_connection_id column:', err);
+                            }
+                            
+                            // Create index for TTS connection lookup
+                            db.run('CREATE INDEX IF NOT EXISTS idx_friends_tts_connection ON friends(tts_connection_id)');
+                            
+                            // Create TTS connections table
+                            db.run(`
+                                CREATE TABLE IF NOT EXISTS tts_connections (
+                                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                                    name TEXT NOT NULL,
+                                    provider TEXT NOT NULL,
+                                    model TEXT NOT NULL,
+                                    url TEXT,
+                                    api_key TEXT,
+                                    voice_list TEXT DEFAULT '[]',
+                                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                                    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                                )
+                            `, function(err) {
+                                if (err) {
+                                    console.error('Error creating tts_connections table:', err);
+                                } else {
+                                    console.log('TTS connections table initialized');
+                                    // Create TTS audio cache table
+                                    db.run(`
+                                        CREATE TABLE IF NOT EXISTS tts_audio_cache (
+                                            id INTEGER PRIMARY KEY AUTOINCREMENT,
+                                            friend_id INTEGER NOT NULL,
+                                            text_hash TEXT NOT NULL,
+                                            audio_url TEXT NOT NULL,
+                                            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                                            expires_at DATETIME,
+                                            FOREIGN KEY (friend_id) REFERENCES friends(id) ON DELETE CASCADE,
+                                            UNIQUE(text_hash, friend_id)
+                                        )
+                                    `, function(err) {
+                                        if (err) {
+                                            console.error('Error creating tts_audio_cache table:', err);
+                                        } else {
+                                            console.log('TTS audio cache table initialized');
+                                            // Create indexes for TTS cache
+                                            db.run('CREATE INDEX IF NOT EXISTS idx_tts_audio_cache_friend_id ON tts_audio_cache(friend_id)');
+                                            db.run('CREATE INDEX IF NOT EXISTS idx_tts_audio_cache_hash ON tts_audio_cache(text_hash)');
+                                            db.run('CREATE INDEX IF NOT EXISTS idx_tts_audio_cache_expires ON tts_audio_cache(expires_at)');
+                                        }
+                                    });
+                                }
+                            });
+                        });
+                    });
+                });
+            });
+        });
     });
-    
-    db.run(`ALTER TABLE friends ADD COLUMN tts_voice TEXT DEFAULT 'alloy'`, (err) => {
-        if (err && !err.message.includes('duplicate column')) {
-            console.error('Error adding tts_voice column:', err);
-        }
-    });
-    
-    db.run(`ALTER TABLE friends ADD COLUMN tts_speed REAL DEFAULT 1.0`, (err) => {
-        if (err && !err.message.includes('duplicate column')) {
-            console.error('Error adding tts_speed column:', err);
-        }
-    });
-    
-    db.run(`ALTER TABLE friends ADD COLUMN tts_pitch REAL DEFAULT 1.0`, (err) => {
-        if (err && !err.message.includes('duplicate column')) {
-            console.error('Error adding tts_pitch column:', err);
-        }
-    });
+}
 
-    // Add TTS connection ID to friends table
-    db.run(`ALTER TABLE friends ADD COLUMN tts_connection_id INTEGER DEFAULT NULL`, (err) => {
-        if (err && !err.message.includes('duplicate column')) {
-            console.error('Error adding tts_connection_id column:', err);
-        }
-    });
-
-    // Add LLM connection ID to friends table
-    db.run(`ALTER TABLE friends ADD COLUMN llm_connection_id INTEGER DEFAULT NULL`, (err) => {
-        if (err && !err.message.includes('duplicate column')) {
-            console.error('Error adding llm_connection_id column:', err);
-        }
-    });
-
-    // Create index for TTS connection lookup
-    db.run('CREATE INDEX IF NOT EXISTS idx_friends_tts_connection ON friends(tts_connection_id)');
-
-    // Create TTS connections table
+// Initialize Email system tables
+function initEmailTables() {
+    // Email connections table
     db.run(`
-        CREATE TABLE IF NOT EXISTS tts_connections (
+        CREATE TABLE IF NOT EXISTS email_connections (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL,
-            provider TEXT NOT NULL,
-            model TEXT NOT NULL,
-            url TEXT,
-            api_key TEXT,
-            voice_list TEXT DEFAULT '[]',
-            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            friend_id INTEGER NOT NULL UNIQUE,
+            access_token TEXT NOT NULL,
+            refresh_token TEXT,
+            token_expiry INTEGER,
+            email_address TEXT,
+            created_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),
+            updated_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),
+            FOREIGN KEY (friend_id) REFERENCES friends(id) ON DELETE CASCADE
         )
     `, (err) => {
         if (err) {
-            console.error('Error creating tts_connections table:', err);
+            console.error('Error creating email_connections table:', err);
         } else {
-            console.log('TTS connections table initialized');
+            console.log('Email connections table initialized');
+            // Create next table after this one succeeds
+            createEmailPollingConfigTable();
         }
     });
+}
 
-    // Create TTS audio cache table
+function createEmailPollingConfigTable() {
+    // Email polling config table
     db.run(`
-        CREATE TABLE IF NOT EXISTS tts_audio_cache (
+        CREATE TABLE IF NOT EXISTS email_polling_config (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            friend_id INTEGER NOT NULL UNIQUE,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            interval_seconds INTEGER NOT NULL DEFAULT 60,
+            last_checked INTEGER,
+            created_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),
+            updated_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),
+            FOREIGN KEY (friend_id) REFERENCES friends(id) ON DELETE CASCADE
+        )
+    `, (err) => {
+        if (err) {
+            console.error('Error creating email_polling_config table:', err);
+        } else {
+            console.log('Email polling config table initialized');
+            // Create next table after this one succeeds
+            createProcessedEmailsTable();
+        }
+    });
+}
+
+function createProcessedEmailsTable() {
+    // Processed emails table
+    db.run(`
+        CREATE TABLE IF NOT EXISTS processed_emails (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             friend_id INTEGER NOT NULL,
-            text_hash TEXT NOT NULL,
-            audio_url TEXT NOT NULL,
-            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-            expires_at DATETIME,
+            gmail_id TEXT NOT NULL,
+            thread_id TEXT,
+            subject TEXT,
+            sender TEXT,
+            sender_email TEXT,
+            snippet TEXT,
+            summary TEXT,
+            processed_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),
+            action_taken TEXT DEFAULT 'none',
+            raw_headers TEXT,
             FOREIGN KEY (friend_id) REFERENCES friends(id) ON DELETE CASCADE,
-            UNIQUE(text_hash, friend_id)
+            UNIQUE(friend_id, gmail_id)
         )
     `, (err) => {
         if (err) {
-            console.error('Error creating tts_audio_cache table:', err);
+            console.error('Error creating processed_emails table:', err);
         } else {
-            console.log('TTS audio cache table initialized');
+            console.log('Processed emails table initialized');
+            // Create indexes
+            db.run('CREATE INDEX IF NOT EXISTS idx_processed_emails_friend_id ON processed_emails(friend_id)');
+            db.run('CREATE INDEX IF NOT EXISTS idx_processed_emails_processed_at ON processed_emails(processed_at)');
+            db.run('CREATE INDEX IF NOT EXISTS idx_email_polling_config_friend_id ON email_polling_config(friend_id)');
+            console.log('Email indexes created');
+            // Initialize email services after all tables are created
+            initializeEmailServices();
+            
+            // Initialize TTS services after email services (they can run in parallel)
+            initializeTTSServices();
         }
     });
+}
 
-    // Create TTS indexes
-    db.run('CREATE INDEX IF NOT EXISTS idx_tts_connections_provider ON tts_connections(provider)');
-    db.run('CREATE INDEX IF NOT EXISTS idx_tts_audio_cache_friend_id ON tts_audio_cache(friend_id)');
-    db.run('CREATE INDEX IF NOT EXISTS idx_tts_audio_cache_hash ON tts_audio_cache(text_hash)');
-    db.run('CREATE INDEX IF NOT EXISTS idx_tts_audio_cache_expires ON tts_audio_cache(expires_at)');
+// Initialize TTS services
+function initializeTTSServices() {
+    try {
+        // Initialize TTS tables first (this was missing - needed to create tts_connections and tts_audio_cache tables)
+        initTTSTables();
+        
+        // Initialize TTS connection service first
+        ttsConnectionService = new TTSConnectionService(db);
+        console.log('TTS connection service initialized');
+        
+        // Initialize main TTS service with the connection service
+        ttsService = new TTSService(db, ttsConnectionService);
+        console.log('TTS service initialized');
+    } catch (error) {
+        console.error('Failed to initialize TTS services:', error.message);
+    }
+}
 
-    // Insert default browser TTS connection
-    db.get("SELECT id FROM tts_connections WHERE provider = 'browser' LIMIT 1", [], (err, row) => {
-        if (!err && !row) {
-            db.run(`
-                INSERT INTO tts_connections (name, provider, model, url, api_key, voice_list)
-                VALUES ('Browser TTS (Built-in)', 'browser', 'browser-default', NULL, NULL, '[]')
-            `, (err) => {
-                if (err) {
-                    console.error('Error inserting default browser TTS connection:', err);
-                } else {
-                    console.log('Default browser TTS connection created');
-                }
-            });
-        }
-    });
-
-    // Initialize TTS services
-    ttsService = new TTSService(db);
-    ttsConnectionService = new TTSConnectionService(db);
-    console.log('TTS services initialized');
+// Initialize email services
+function initializeEmailServices() {
+    try {
+        gmailService = new GmailService(db);
+        emailSummarizer = new EmailSummarizer(db);
+        emailPollingService = new EmailPollingService(db, gmailService, emailSummarizer, ttsService);
+        console.log('Email services initialized');
+        
+        // Start polling for any friends with email enabled
+        emailPollingService.initializeAllPollers().catch(err => {
+            console.error('Error initializing email pollers:', err);
+        });
+    } catch (error) {
+        console.error('Failed to initialize email services:', error.message);
+    }
+    
+    // Mark database as ready - this is critical for API endpoints to work
+    dbReady = true;
+    console.log('Database fully initialized and ready');
 }
 
 // Backfill new columns for existing friends
@@ -502,8 +646,43 @@ app.put('/api/connections/:id', (req, res) => {
     const { id } = req.params;
     const { name, model, url, apiKey } = req.body;
     
-    if (!name || !model || !url || !apiKey) {
-        return res.status(400).json({ error: 'All fields are required' });
+    if (!name || !model || !url) {
+        return res.status(400).json({ error: 'Name, model, and URL are required' });
+    }
+
+    // If apiKey is empty string, preserve the existing one from database
+    let finalApiKey = apiKey;
+    if (!apiKey || apiKey.trim() === '') {
+        db.get('SELECT api_key FROM connections WHERE id = ?', [id], (err, row) => {
+            if (err || !row) {
+                console.error('Error fetching existing API key:', err);
+                return res.status(500).json({ error: 'Failed to preserve API key' });
+            }
+            finalApiKey = row.api_key;
+            
+            db.run(
+                'UPDATE connections SET name = ?, model = ?, url = ?, api_key = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+                [name, model, url, finalApiKey, id],
+                function(err) {
+                    if (err) {
+                        console.error('Error updating connection:', err);
+                        res.status(500).json({ error: 'Failed to update connection' });
+                    } else if (this.changes === 0) {
+                        res.status(404).json({ error: 'Connection not found' });
+                    } else {
+                        res.json({
+                            id: parseInt(id),
+                            name,
+                            model,
+                            url,
+                            apiKey: finalApiKey,
+                            message: 'Connection updated successfully'
+                        });
+                    }
+                }
+            );
+        });
+        return;
     }
 
     db.run(
@@ -867,6 +1046,66 @@ app.get('/api/friends/:friendId/memories/:memoryId', async (req, res) => {
     }
 });
 
+// ===== SHORT-TERM MEMORY API =====
+
+// Get all short-term memories for a friend
+app.get('/api/friends/:id/short-term-memories', async (req, res) => {
+    const { id } = req.params;
+    
+    try {
+        // Verify friend exists
+        const friend = await new Promise((resolve, reject) => {
+            db.get('SELECT id FROM friends WHERE id = ?', [id], (err, row) => {
+                if (err) reject(err);
+                else resolve(row);
+            });
+        });
+        
+        if (!friend) {
+            return res.status(404).json({ error: 'Friend not found' });
+        }
+        
+        const memories = await new Promise((resolve, reject) => {
+            db.all(
+                'SELECT * FROM short_term_memories WHERE friend_id = ? ORDER BY created_at DESC',
+                [id],
+                (err, rows) => {
+                    if (err) reject(err);
+                    else resolve(rows);
+                }
+            );
+        });
+        
+        res.json(memories);
+    } catch (error) {
+        console.error('Error fetching short-term memories:', error);
+        res.status(500).json({ error: 'Failed to fetch short-term memories' });
+    }
+});
+
+// Delete a short-term memory
+app.delete('/api/friends/:friendId/short-term-memories/:memoryId', async (req, res) => {
+    const { friendId, memoryId } = req.params;
+    
+    try {
+        await new Promise((resolve, reject) => {
+            db.run(
+                'DELETE FROM short_term_memories WHERE id = ? AND friend_id = ?',
+                [memoryId, friendId],
+                function(err) {
+                    if (err) reject(err);
+                    else resolve(this.changes);
+                }
+            );
+        });
+        
+        res.json({ success: true });
+    } catch (error) {
+        console.error('Error deleting short-term memory:', error);
+        res.status(500).json({ error: 'Failed to delete memory' });
+    }
+});
+
 // Update a memory
 app.put('/api/friends/:friendId/memories/:memoryId', async (req, res) => {
     const { friendId, memoryId } = req.params;
@@ -920,7 +1159,7 @@ app.delete('/api/friends/:friendId/memories/:memoryId', async (req, res) => {
 
 // Chat endpoint - proxy to LLM API
 app.post('/api/chat', async (req, res) => {
-    const { connectionId, message, friendId } = req.body;
+    const { connectionId, message, friendId, maxTokens } = req.body;
     
     if (!connectionId || !message) {
         return res.status(400).json({ error: 'Connection ID and message are required' });
@@ -947,6 +1186,10 @@ app.post('/api/chat', async (req, res) => {
                 let friend = null;
                 let relevantMemories = [];
                 
+                // Initialize conversation context variables at function scope
+                let conversationContext = '';
+                let memoryContext = '';
+                
                 if (friendId) {
                     friend = await new Promise((resolve, reject) => {
                         db.get('SELECT * FROM friends WHERE id = ?', [friendId], (err, row) => {
@@ -958,48 +1201,23 @@ app.post('/api/chat', async (req, res) => {
                     if (friend) {
                         friendName = friend.name;
                         
-                        // Retrieve relevant memories for this friend
-                        if (memoryService) {
+                        // Use conversationMemoryService to get context (conversations + short-term memories)
+                        if (conversationMemoryService) {
                             try {
-                                // Search memories based on the user's message
-                                const keywords = message.toLowerCase().split(/\s+/).filter(w => w.length > 3);
-                                relevantMemories = await memoryService.searchMemories(
+                                // Get full context: last 30 verbatim conversations + summary of older 70 + relevant short-term memories
+                                const contextData = await conversationMemoryService.buildContext(
                                     parseInt(friendId),
-                                    keywords,
-                                    0.3, // threshold
-                                    5 // limit to top 5 memories
+                                    message
                                 );
                                 
-                                // Also get recent memories if we don't have enough
-                                if (relevantMemories.length < 3) {
-                                    const recentMemories = await memoryService.getMemories(
-                                        parseInt(friendId),
-                                        { limit: 5, orderBy: 'accessed' }
-                                    );
-                                    
-                                    // Merge without duplicates
-                                    const existingIds = new Set(relevantMemories.map(m => m.id));
-                                    recentMemories.forEach(mem => {
-                                        if (!existingIds.has(mem.id)) {
-                                            relevantMemories.push(mem);
-                                        }
-                                    });
-                                }
-                                
-                                // Track access to these memories
-                                for (const memory of relevantMemories) {
-                                    await memoryService.trackAccess(memory.id);
-                                }
+                                // conversationContext includes the last 30 verbatim + summary of older conversations
+                                conversationContext = contextData.conversationContext || '';
+                                // memoriesContext includes relevant short-term memories
+                                memoryContext = contextData.memoriesContext || '';
                             } catch (memError) {
-                                console.error('Error retrieving memories:', memError);
+                                console.error('Error building conversation context:', memError);
                                 // Continue without memories if retrieval fails
                             }
-                        }
-                        
-                        // Build enhanced system prompt with memories
-                        let memoryContext = '';
-                        if (relevantMemories.length > 0) {
-                            memoryContext = memoryService.formatMemoriesForContext(relevantMemories);
                         }
                         
                         // Add caring behavior based on caring_level
@@ -1031,9 +1249,12 @@ app.post('/api/chat', async (req, res) => {
 - CRITICAL: Never use asterisks like *action* or parentheses like (grinning) - only use spoken words`;
                         }
 
+                        // Add token limit instruction if maxTokens is specified
+                        const tokenLimitInstruction = maxTokens ? `\n\nIMPORTANT: Keep your response concise. Limit your response to approximately ${maxTokens} tokens or less.` : '';
+                        
                         systemPrompt = `Your name is ${friend.name}. ${friend.persona}
 
-${memoryContext ? `MEMORIES ABOUT OUR CONVERSATIONS:\n${memoryContext}\n\n` : ''}${caringInstruction}${ttsInstructions}
+${conversationContext ? `RECENT CONVERSATION HISTORY:\n${conversationContext}\n\n` : ''}${memoryContext ? `MEMORIES ABOUT THE USER:\n${memoryContext}\n\n` : ''}${caringInstruction}${ttsInstructions}${tokenLimitInstruction}
 
 Always stay in character and respond as ${friend.name} would.`;
                     }
@@ -1050,6 +1271,9 @@ Always stay in character and respond as ${friend.name} would.`;
 
                 // Get streaming preference from request
                 const useStreaming = req.body.stream === true;
+                
+                // Store connection info for later use (conversation memory, etc.)
+                const currentConnection = { url: apiUrl, apiKey: connection.api_key, model: connection.model };
 
                 // Build request body based on common LLM API formats
                 const requestBody = {
@@ -1058,8 +1282,12 @@ Always stay in character and respond as ${friend.name} would.`;
                         { role: 'system', content: systemPrompt },
                         { role: 'user', content: message }
                     ],
-                    stream: useStreaming
+                    stream: useStreaming,
+                    max_tokens: maxTokens || 20
                 };
+                
+                // DEBUG: Log maxTokens for debugging
+                console.log('[DEBUG] maxTokens:', maxTokens, '| systemPrompt length:', systemPrompt.length);
 
                 // Add thinking/reasoning parameter for models that support it
                 if (connection.model.includes('o1') || connection.model.includes('o3') ||
@@ -1091,7 +1319,7 @@ Always stay in character and respond as ${friend.name} would.`;
 
                 // Handle streaming response
                 if (useStreaming) {
-                    return handleStreamingResponse(res, response, friend, friendName, relevantMemories, connection, friendId, message);
+                    return handleStreamingResponse(res, response, friend, friendName, conversationContext, memoryContext, connection, friendId, message);
                 }
 
                 const data = await response.json();
@@ -1187,20 +1415,78 @@ Always stay in character and respond as ${friend.name} would.`;
                     model: connection.model,
                     friendName: friendName,
                     signature: friend?.signature || null,
-                    memoriesUsed: relevantMemories.length
+                    memoriesUsed: (conversationContext ? 1 : 0) + (memoryContext ? 1 : 0)
                 };
 
                 // Synthesize TTS if enabled for this friend
                 // Use cleaned text for TTS
                 if (friendId && friend && friend.tts_enabled && ttsService) {
                     try {
+                        // DEBUG: Log TTS cleansing
+                        const originalPreview = responseText.substring(0, 200);
                         const ttsCleanedText = textCleaningService.cleanForTTS(responseText);
+                        const cleanedPreview = ttsCleanedText.substring(0, 200);
+                        console.log('[DEBUG] TTS cleanForTTS:',
+                            'original length:', responseText.length,
+                            'cleaned length:', ttsCleanedText.length,
+                            'original preview:', originalPreview.replace(/\n/g, ' '),
+                            'cleaned preview:', cleanedPreview.replace(/\n/g, ' ')
+                        );
                         const ttsResult = await ttsService.synthesize(ttsCleanedText, parseInt(friendId));
                         responseData.tts = ttsResult;
                     } catch (ttsError) {
                         console.error('TTS synthesis error:', ttsError);
                         // Don't fail the response if TTS fails
                         responseData.tts = { error: ttsError.message };
+                    }
+                }
+
+                // Store conversation and extract memories (if service available)
+                if (friendId && conversationMemoryService && currentConnection) {
+                    try {
+                        // Create a simple LLM callback for conversation memory
+                        const callLLM = async (prompt) => {
+                            try {
+                                const response = await fetch(currentConnection.url, {
+                                    method: 'POST',
+                                    headers: {
+                                        'Content-Type': 'application/json',
+                                        'Authorization': `Bearer ${currentConnection.apiKey}`
+                                    },
+                                    body: JSON.stringify({
+                                        model: currentConnection.model,
+                                        messages: [{ role: 'user', content: prompt }],
+                                        stream: false
+                                    })
+                                });
+                                const data = await response.json();
+                                const result = data.choices?.[0]?.message?.content || data.content?.[0]?.text || '';
+                                return { text: result };
+                            } catch (e) {
+                                console.error('[ConversationMemory] LLM call failed:', e);
+                                return { text: '' };
+                            }
+                        };
+                        
+                        // Store conversation turn
+                        await conversationMemoryService.storeConversation(
+                            parseInt(friendId),
+                            message,
+                            responseText
+                        );
+                        
+                        // Extract key info from conversation into short-term memory
+                        await conversationMemoryService.extractAndStoreMemories(
+                            parseInt(friendId),
+                            message,
+                            responseText,
+                            callLLM
+                        );
+                        // Check if summarization is needed (every 100 conversations)
+                        await conversationMemoryService.maybeSummarize(parseInt(friendId), callLLM);
+                    } catch (memError) {
+                        console.error('Error storing conversation memory:', memError);
+                        // Don't fail the response if memory storage fails
                     }
                 }
 
@@ -1494,7 +1780,7 @@ app.get('/api/tts/audio/:filename', (req, res) => {
 });
 
 // Handle streaming response from LLM
-async function handleStreamingResponse(res, response, friend, friendName, relevantMemories, connection, friendId, message) {
+async function handleStreamingResponse(res, response, friend, friendName, conversationContext, memoryContext, connection, friendId, message) {
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Connection', 'keep-alive');
@@ -1635,7 +1921,7 @@ async function handleStreamingResponse(res, response, friend, friendName, releva
             response: cleanedResponseText,
             friendName: friendName,
             signature: friend?.signature || null,
-            memoriesUsed: relevantMemories.length
+            memoriesUsed: (conversationContext ? 1 : 0) + (memoryContext ? 1 : 0)
         };
 
         // Synthesize TTS if enabled for this friend (streaming mode)
@@ -1661,6 +1947,278 @@ async function handleStreamingResponse(res, response, friend, friendName, releva
         res.end();
     }
 }
+
+// ==================== EMAIL API ENDPOINTS ====================
+
+// Initiate Gmail OAuth flow
+app.post('/api/friends/:friendId/email/connect', (req, res) => {
+    const { friendId } = req.params;
+    
+    if (!gmailService || !gmailService.isReady()) {
+        return res.status(500).json({ error: 'Email service not configured. Set GMAIL_CLIENT_ID and GMAIL_CLIENT_SECRET environment variables.' });
+    }
+    
+    try {
+        const authUrl = gmailService.generateAuthUrl(friendId);
+        res.json({ authUrl });
+    } catch (error) {
+        console.error('Error generating auth URL:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// OAuth callback handler
+app.get('/api/email/callback', async (req, res) => {
+    const { code, state: friendId, error } = req.query;
+    
+    if (error) {
+        console.error('OAuth error:', error);
+        return res.redirect(`/friends.html?email_error=${encodeURIComponent(error)}`);
+    }
+    
+    if (!code || !friendId) {
+        return res.redirect('/friends.html?email_error=Missing code or friend ID');
+    }
+    
+    try {
+        const tokens = await gmailService.getTokensFromCode(code);
+        
+        // Get email address
+        const tempGmailService = new GmailService(db);
+        await tempGmailService.storeEmailConnection(parseInt(friendId), tokens, '');
+        
+        // Get actual email address from Gmail
+        const emailAddress = await tempGmailService.getEmailAddress(parseInt(friendId));
+        
+        // Update with actual email address
+        await gmailService.storeEmailConnection(parseInt(friendId), tokens, emailAddress);
+        
+        // Set up default polling config
+        await gmailService.setPollingConfig(parseInt(friendId), true, 60);
+        
+        // Start polling for this friend
+        if (emailPollingService) {
+            await emailPollingService.startPolling(parseInt(friendId));
+        }
+        
+        res.redirect(`/friends.html?email_connected=true&email=${encodeURIComponent(emailAddress)}`);
+    } catch (error) {
+        console.error('Error in OAuth callback:', error);
+        res.redirect(`/friends.html?email_error=${encodeURIComponent(error.message)}`);
+    }
+});
+
+// Disconnect Gmail
+app.delete('/api/friends/:friendId/email/disconnect', async (req, res) => {
+    const { friendId } = req.params;
+    
+    if (!gmailService || !gmailService.isReady()) {
+        return res.status(500).json({ error: 'Email service not configured. Set GMAIL_CLIENT_ID and GMAIL_CLIENT_SECRET environment variables.' });
+    }
+    
+    try {
+        // Stop polling
+        if (emailPollingService) {
+            emailPollingService.stopPolling(parseInt(friendId));
+        }
+        
+        await gmailService.deleteEmailConnection(parseInt(friendId));
+        
+        res.json({ success: true });
+    } catch (error) {
+        console.error('Error disconnecting email:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// Get email connection status
+app.get('/api/friends/:friendId/email/status', (req, res) => {
+    const { friendId } = req.params;
+    
+    if (!gmailService || !gmailService.isReady()) {
+        return res.status(500).json({ error: 'Email service not configured. Set GMAIL_CLIENT_ID and GMAIL_CLIENT_SECRET environment variables.' });
+    }
+    
+    db.get(
+        'SELECT email_address, created_at FROM email_connections WHERE friend_id = ?',
+        [friendId],
+        async (err, row) => {
+            if (err) {
+                console.error('Error getting email status:', err);
+                return res.status(500).json({ error: 'Database error' });
+            }
+            
+            if (!row) {
+                return res.json({ connected: false });
+            }
+            
+            // Get polling config
+            const config = await gmailService.getPollingConfig(parseInt(friendId));
+            
+            res.json({
+                connected: true,
+                emailAddress: row.email_address,
+                connectedAt: row.created_at,
+                polling: config ? {
+                    enabled: config.enabled === 1,
+                    intervalSeconds: config.interval_seconds,
+                    lastChecked: config.last_checked
+                } : null
+            });
+        }
+    );
+});
+
+// Get polling config
+app.get('/api/friends/:friendId/email/config', (req, res) => {
+    const { friendId } = req.params;
+    
+    if (!gmailService || !gmailService.isReady()) {
+        return res.status(500).json({ error: 'Email service not configured. Set GMAIL_CLIENT_ID and GMAIL_CLIENT_SECRET environment variables.' });
+    }
+    
+    gmailService.getPollingConfig(parseInt(friendId))
+        .then(config => {
+            if (!config) {
+                return res.json({ enabled: true, intervalSeconds: 60 });
+            }
+            res.json({
+                enabled: config.enabled === 1,
+                intervalSeconds: config.interval_seconds,
+                lastChecked: config.last_checked
+            });
+        })
+        .catch(error => {
+            console.error('Error getting polling config:', error);
+            res.status(500).json({ error: error.message });
+        });
+});
+
+// Update polling config
+app.put('/api/friends/:friendId/email/config', (req, res) => {
+    const { friendId } = req.params;
+    const { enabled, intervalSeconds } = req.body;
+    
+    if (!gmailService || !gmailService.isReady()) {
+        return res.status(500).json({ error: 'Email service not configured. Set GMAIL_CLIENT_ID and GMAIL_CLIENT_SECRET environment variables.' });
+    }
+    
+    gmailService.setPollingConfig(
+        parseInt(friendId),
+        enabled !== false,
+        intervalSeconds || 60
+    )
+        .then(() => {
+            // Update polling service
+            if (emailPollingService) {
+                if (enabled !== false) {
+                    emailPollingService.startPolling(parseInt(friendId));
+                } else {
+                    emailPollingService.stopPolling(parseInt(friendId));
+                }
+            }
+            res.json({ success: true });
+        })
+        .catch(error => {
+            console.error('Error updating polling config:', error);
+            res.status(500).json({ error: error.message });
+        });
+});
+
+// Get processed emails
+app.get('/api/friends/:friendId/emails', (req, res) => {
+    const { friendId } = req.params;
+    const { limit = 50, offset = 0 } = req.query;
+    
+    if (!gmailService || !gmailService.isReady()) {
+        return res.status(500).json({ error: 'Email service not configured. Set GMAIL_CLIENT_ID and GMAIL_CLIENT_SECRET environment variables.' });
+    }
+    
+    gmailService.getProcessedEmails(parseInt(friendId), parseInt(limit), parseInt(offset))
+        .then(emails => {
+            res.json(emails);
+        })
+        .catch(error => {
+            console.error('Error getting emails:', error);
+            res.status(500).json({ error: error.message });
+        });
+});
+
+// Get single email details
+app.get('/api/friends/:friendId/emails/:emailId', (req, res) => {
+    const { friendId, emailId } = req.params;
+    
+    if (!gmailService || !gmailService.isReady()) {
+        return res.status(500).json({ error: 'Email service not configured. Set GMAIL_CLIENT_ID and GMAIL_CLIENT_SECRET environment variables.' });
+    }
+    
+    gmailService.getProcessedEmail(parseInt(friendId), parseInt(emailId))
+        .then(email => {
+            if (!email) {
+                return res.status(404).json({ error: 'Email not found' });
+            }
+            res.json(email);
+        })
+        .catch(error => {
+            console.error('Error getting email:', error);
+            res.status(500).json({ error: error.message });
+        });
+});
+
+// Execute action on email
+app.post('/api/friends/:friendId/emails/:gmailId/action', async (req, res) => {
+    const { friendId, gmailId } = req.params;
+    const { action, message, forwardTo } = req.body;
+    
+    if (!gmailService || !gmailService.isReady()) {
+        return res.status(500).json({ error: 'Email service not configured. Set GMAIL_CLIENT_ID and GMAIL_CLIENT_SECRET environment variables.' });
+    }
+    
+    if (!action) {
+        return res.status(400).json({ error: 'Action is required' });
+    }
+    
+    try {
+        let result;
+        
+        switch (action) {
+            case 'delete':
+                result = await gmailService.deleteEmail(parseInt(friendId), gmailId);
+                await gmailService.updateEmailAction(parseInt(friendId), gmailId, 'deleted');
+                break;
+                
+            case 'leave':
+            case 'mark_read':
+                result = await gmailService.markAsRead(parseInt(friendId), gmailId);
+                await gmailService.updateEmailAction(parseInt(friendId), gmailId, 'left');
+                break;
+                
+            case 'reply':
+                if (!message) {
+                    return res.status(400).json({ error: 'Reply message is required' });
+                }
+                result = await gmailService.sendReply(parseInt(friendId), gmailId, message);
+                await gmailService.updateEmailAction(parseInt(friendId), gmailId, 'replied');
+                break;
+                
+            case 'forward':
+                if (!forwardTo) {
+                    return res.status(400).json({ error: 'Forward destination is required' });
+                }
+                result = await gmailService.forwardEmail(parseInt(friendId), gmailId, forwardTo, message);
+                await gmailService.updateEmailAction(parseInt(friendId), gmailId, 'forwarded');
+                break;
+                
+            default:
+                return res.status(400).json({ error: 'Invalid action' });
+        }
+        
+        res.json({ success: true, action, result });
+    } catch (error) {
+        console.error('Error executing email action:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
 
 // Health check
 app.get('/api/health', (req, res) => {

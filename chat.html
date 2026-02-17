@@ -577,6 +577,20 @@
                 </select>
             </div>
 
+            <div class="model-selector">
+                <label for="token-limit">Max Tokens:</label>
+                <select id="token-limit">
+                    <option value="20">20 (Short)</option>
+                    <option value="50">50</option>
+                    <option value="100">100</option>
+                    <option value="200">200</option>
+                    <option value="500">500</option>
+                    <option value="1000">1000</option>
+                    <option value="2000">2000</option>
+                    <option value="5000">5000 (Long)</option>
+                </select>
+            </div>
+
             <nav class="nav-links">
                 <a href="index.html">🏠 Home</a>
                 <a href="config.html">⚙️ Config</a>
@@ -640,11 +654,12 @@
 
         // ===== Session State Management =====
         let sessionState = {
-            ttsEnabled: false,
+            ttsEnabled: true,
             streamingEnabled: false
         };
 
         const friendSelect = document.getElementById('friend-select');
+        const tokenLimitSelect = document.getElementById('token-limit');
         const messagesContainer = document.getElementById('messages');
         const chatForm = document.getElementById('chat-form');
         const messageInput = document.getElementById('message-input');
@@ -815,7 +830,8 @@
                 const requestBody = {
                     connectionId: currentConnectionId,
                     message: message,
-                    stream: sessionState.streamingEnabled
+                    stream: sessionState.streamingEnabled,
+                    maxTokens: parseInt(tokenLimitSelect.value)
                 };
                 
                 // Include friend ID if selected
@@ -1352,13 +1368,15 @@
                 // Play based on TTS data type
                 if (ttsData.provider === 'browser' || ttsData.fallback) {
                     console.log('Using browser TTS');
-                    const text = getMessageText(messageId);
+                    // Use cleaned text from server (ttsData.text), not raw message text
+                    const text = ttsData.text || getMessageText(messageId);
                     await playBrowserTTS(text, ttsData.metadata);
                 } else if (ttsData.audioUrl) {
                     console.log('Playing server audio:', ttsData.audioUrl);
                     await playServerAudio(ttsData.audioUrl);
                 } else {
                     console.log('No audio URL, synthesizing on demand...');
+                    // Go through server to get cleaned text for browser TTS
                     const text = getMessageText(messageId);
                     await playServerTTS(text);
                 }
@@ -1368,33 +1386,8 @@
             }
         }
 
-        // Strip emotes/actions from text for TTS (e.g., *shrugs*, *nods*, (grinning), (laughs))
-        function stripEmotesForTTS(text) {
-            if (!text) return '';
-            // Remove text between asterisks that represents actions/emotes
-            // Matches *word* or *multiple words* or *word with punctuation*
-            let cleanText = text.replace(/\*[^*]+\*/g, '');
-            // Remove text between parentheses that represents actions/emotes
-            // Matches (grinning), (laughs), (smiles), etc.
-            cleanText = cleanText.replace(/\([^)]*\)/g, '');
-            // Remove any thinking tags and their content
-            cleanText = cleanText.replace(/<thinking>[\s\S]*?<\/thinking>/gi, '');
-            cleanText = cleanText.replace(/<thinking>.*?<\/thinking>/gi, '');
-            // Clean up multiple spaces and trim
-            return cleanText.replace(/\s+/g, ' ').trim();
-        }
-
-        // Strip thinking content from text for TTS
-        function stripThinkingForTTS(text) {
-            if (!text) return '';
-            // Remove thinking tags and their content
-            let cleanText = text.replace(/<thinking>[\s\S]*?<\/thinking>/gi, '');
-            cleanText = cleanText.replace(/<think>[\s\S]*?<\/think>/gi, '');
-            // Also remove lines that look like thinking content (often start with specific patterns)
-            return cleanText.trim();
-        }
-
-        // Get text content from a message
+        // Get text content from a message for TTS
+        // Server handles all text cleaning - we just extract the raw text
         function getMessageText(messageId) {
             const messageDiv = document.querySelector(`[data-message-id="${messageId}"] .message-content`);
             if (!messageDiv) return '';
@@ -1414,12 +1407,8 @@
             if (thinkingContent) thinkingContent.remove();
             if (thinkingPlaceholder) thinkingPlaceholder.remove();
             
-            // Get text and strip emotes and thinking content for TTS
-            let rawText = contentDiv.textContent.trim();
-            // Strip thinking content first
-            rawText = stripThinkingForTTS(rawText);
-            // Then strip emotes
-            return stripEmotesForTTS(rawText);
+            // Return raw text - server will handle all cleaning
+            return contentDiv.textContent.trim();
         }
 
         // Play using browser Web Speech API
@@ -1493,16 +1482,13 @@
         }
 
         // Play using server-side TTS (fallback)
+        // Server handles all text cleaning
         async function playServerTTS(text) {
-            // Strip emotes and thinking content before sending to TTS
-            let cleanText = stripThinkingForTTS(text);
-            cleanText = stripEmotesForTTS(cleanText);
-            
             const response = await fetch(`${API_BASE}/tts/synthesize`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    text: cleanText,
+                    text: text,
                     friendId: currentFriendId
                 })
             });
@@ -1514,13 +1500,14 @@
             const data = await response.json();
 
             if (data.provider === 'browser' || data.fallback) {
-                await playBrowserTTS(cleanText, data.metadata);
+                await playBrowserTTS(data.text || text, data.metadata);
             } else if (data.audioUrl) {
                 await playServerAudio(data.audioUrl);
             }
         }
 
         // Play TTS by requesting synthesis for a message that doesn't have TTS data
+        // Server handles all text cleaning - we send raw text
         async function playTTSWithSynthesis(messageId, text) {
             // Stop any currently playing audio
             stopTTS();
@@ -1535,16 +1522,13 @@
                 // Update button state
                 updateTTSButtonState(messageId, true);
 
-                // Strip emotes and thinking content from text before TTS
-                let cleanText = stripThinkingForTTS(text);
-                cleanText = stripEmotesForTTS(cleanText);
-
                 // Request TTS synthesis from server with friend's TTS config
+                // Server handles all text cleaning (emojis, actions, thinking)
                 const response = await fetch(`${API_BASE}/tts/synthesize`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        text: cleanText,
+                        text: text,
                         friendId: currentFriendId
                     })
                 });
@@ -1566,26 +1550,21 @@
                 }
 
                 // Play based on TTS data type
+                // Server returns cleaned text in ttsData.text for browser TTS
                 if (ttsData.provider === 'browser' || ttsData.fallback) {
-                    await playBrowserTTS(cleanText, ttsData.metadata);
+                    await playBrowserTTS(ttsData.text || text, ttsData.metadata);
                 } else if (ttsData.audioUrl) {
                     await playServerAudio(ttsData.audioUrl);
                 } else if (ttsData.error) {
                     console.error('TTS error from server:', ttsData.error);
-                    // Fallback to browser TTS
-                    await playBrowserTTS(cleanText, null);
+                    // Fallback to browser TTS - server still cleans text
+                    await playBrowserTTS(ttsData.text || text, null);
                 }
             } catch (error) {
                 console.error('TTS synthesis error:', error);
-                // Fallback to browser TTS on error
-                try {
-                    let cleanText = stripThinkingForTTS(text);
-                    cleanText = stripEmotesForTTS(cleanText);
-                    await playBrowserTTS(cleanText, null);
-                } catch (fallbackError) {
-                    console.error('Browser TTS fallback also failed:', fallbackError);
-                    clearTTSState();
-                }
+                // Note: Server handles all text cleaning
+                // If we reach here, even the fallback failed
+                clearTTSState();
             }
         }
 

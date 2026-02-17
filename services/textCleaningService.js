@@ -2,9 +2,13 @@
  * Text Cleaning Service
  * Cleans text for display and TTS by removing:
  * - Thinking content (<thinking>, <think> tags and their content)
- * - Action descriptions (*shrugs*, *nods*, etc.)
- * - Parenthetical actions ((grinning), (laughs), etc.)
+ * - Action descriptions (*shrugs*, *nods*, etc.) - REMOVED from TTS only
+ * - Parenthetical actions ((grinning), (laughs), etc.) - REMOVED from TTS only
+ * - Emojis - REMOVED from TTS only
  * - Any non-spoken content
+ *
+ * IMPORTANT: Actions and emojis are kept for DISPLAY but removed for TTS
+ * so they appear on screen but aren't sounded out.
  */
 
 class TextCleaningService {
@@ -17,11 +21,40 @@ class TextCleaningService {
         // Matches: (grinning), (laughs), (smiles), etc.
         this.parentheticalPattern = /\([^)]*\)/g;
 
-        // Patterns for thinking content
-        // Matches: <thinking>...</thinking>, <think>...</think>, <thnk>...</thnk>
-        this.thinkingPattern = /<thinking>[\s\S]*?<\/thinking>/gi;
-        this.thinkPattern = /<think>[\s\S]*?<\/think>/gi;
-        this.thnkPattern = /<thnk>[\s\S]*?<\/thnk>/gi;
+        // Patterns for thinking content - enhanced to handle attributes and variations
+        // Matches: <thinking>...</thinking>, <thinking attr="...">...</thinking>, <think>...</think>, <thnk>...</thnk>
+        this.thinkingPattern = /<thinking[^>]*>[\s\S]*?<\/thinking>/gi;
+        this.thinkPattern = /<think>[^>]*>[\s\S]*?<\/think>/gi;
+        this.thnkPattern = /<thnk[^>]*>[\s\S]*?<\/thnk>/gi;
+
+        // Patterns for plain text thinking phrases that LLMs output
+        // These phrases indicate the model is "thinking out loud" and should be removed
+        this.thinkingPhrases = [
+            // "I think..." - very common
+            { pattern: /I think[,.]?\s*/gi, type: 'prefix' },
+            // "I should..." - planning
+            { pattern: /I should[,.]?\s*/gi, type: 'prefix' },
+            // "Let me think..." - consideration
+            { pattern: /Let me think[,.]?\s*/gi, type: 'prefix' },
+            // "Let me consider..." - consideration
+            { pattern: /Let me consider[,.]?\s*/gi, type: 'prefix' },
+            // "I need to..." - planning
+            { pattern: /I need to[,.]?\s*/gi, type: 'prefix' },
+            // "I wonder if..." - wondering
+            { pattern: /I wonder if[,.]?\s*/gi, type: 'prefix' },
+            // "Hmm..." or "Hmm:" - thinking pause
+            { pattern: /Hmm+[,:]?\s*/gi, type: 'standalone' },
+            // "Well, I..." - hedging
+            { pattern: /Well, I[,.]?\s*/gi, type: 'prefix' },
+            // "Actually, I..." - correction/thinking
+            { pattern: /Actually, I[,.]?\s*/gi, type: 'prefix' },
+            // "Let me check..." - verification
+            { pattern: /Let me check[,.]?\s*/gi, type: 'prefix' },
+            // "I guess..." - uncertainty
+            { pattern: /I guess[,.]?\s*/gi, type: 'prefix' },
+            // "I suppose..." - assumption
+            { pattern: /I suppose[,.]?\s*/gi, type: 'prefix' },
+        ];
 
         // Additional action keywords that might appear without asterisks
         // These are standalone action descriptions that might not be caught
@@ -29,13 +62,16 @@ class TextCleaningService {
             /^\s*\*[^*]+\*\s*$/gm,  // Lines that are only asterisk actions
             /^\s*\([^)]+\)\s*$/gm,  // Lines that are only parenthetical actions
         ];
+
+        // Emoji pattern - matches most Unicode emojis
+        this.emojiPattern = /[\u{1F600}-\u{1F64F}]|[\u{1F300}-\u{1F5FF}]|[\u{1F680}-\u{1F6FF}]|[\u{1F1E0}-\u{1F1FF}]|[\u{2600}-\u{26FF}]|[\u{2700}-\u{27BF}]|[\u{1F900}-\u{1F9FF}]|[\u{1F018}-\u{1F270}]|[\u{238C}]|[\u{2B06}-\u{2B07}]|[\u{2B05}]|[\u{2B95}]|[\u{303D}]|[\u{3297}]|[\u{3299}]|[\u{1F004}]|[\u{1F0CF}]|[\u{1F170}-\u{1F251}]|[\u{200D}]|[\u{20E3}]|[\u{FE0F}]|[\u{1F3FB}-\u{1F3FF}]|[\u{E0020}-\u{E007F}]/gu;
     }
 
     /**
-     * Clean text for display and TTS
-     * Removes all thinking content and action descriptions
+     * Clean text for DISPLAY
+     * Removes thinking content but KEEPS actions and emojis for visual display
      * @param {string} text - Raw text
-     * @returns {string} - Clean text with only spoken words
+     * @returns {string} - Clean text with actions/emojis visible (for display)
      */
     cleanText(text) {
         if (!text || typeof text !== 'string') {
@@ -47,10 +83,7 @@ class TextCleaningService {
         // Step 1: Remove thinking content completely
         cleaned = this.removeThinking(cleaned);
 
-        // Step 2: Remove action descriptions
-        cleaned = this.removeActions(cleaned);
-
-        // Step 3: Clean up formatting
+        // Step 2: Clean up formatting (but keep actions and emojis for display)
         cleaned = this.cleanupFormatting(cleaned);
 
         return cleaned;
@@ -77,7 +110,17 @@ class TextCleaningService {
 
         // Remove reasoning content markers (common in LLM outputs)
         cleaned = cleaned.replace(/\[reasoning\][\s\S]*?\[\/reasoning\]/gi, '');
-        cleaned = cleaned.replace(/<reasoning>[\s\S]*?<\/reasoning>/gi, '');
+        cleaned = cleaned.replace(/<reasoning[^>]*>[\s\S]*?<\/reasoning>/gi, '');
+
+        // Additional fallback patterns for thinking tags with attributes
+        cleaned = cleaned.replace(/<thinking[^>]*>[\s\S]*?<\/thinking>/gi, '');
+        cleaned = cleaned.replace(/<thought[^>]*>[\s\S]*?<\/thought>/gi, '');
+        
+        // Remove self-closing thinking tags
+        cleaned = cleaned.replace(/<thinking[^>]*\/>/gi, '');
+        
+        // Remove "Output:" prefix that sometimes appears after thinking blocks
+        cleaned = cleaned.replace(/^Output:\s*/gim, '');
 
         // Remove "thinking..." phrases that the LLM outputs as plain text
         // Matches: "thinking...", "thinking:", "thinking -" followed by content
@@ -87,6 +130,32 @@ class TextCleaningService {
         
         // Also remove standalone "thinking..." patterns
         cleaned = cleaned.replace(/\bthinking[.]{2,}\s*/gi, '');
+
+        // Remove plain text thinking phrases like "I think...", "Let me think...", etc.
+        cleaned = this.removeThinkingPhrases(cleaned);
+
+        return cleaned;
+    }
+
+    /**
+     * Remove plain text thinking phrases that indicate the LLM is thinking out loud
+     * Patterns like "I think...", "Let me think...", "Hmm...", etc.
+     * @param {string} text - Text that may contain thinking phrases
+     * @returns {string} - Text without thinking phrases
+     */
+    removeThinkingPhrases(text) {
+        if (!text) return '';
+
+        let cleaned = text;
+
+        // Apply each thinking phrase pattern
+        for (const { pattern } of this.thinkingPhrases) {
+            cleaned = cleaned.replace(pattern, '');
+        }
+
+        // Also remove lines that are ONLY thinking phrases (now empty after removal)
+        // This catches cases where the thinking phrase was the entire line
+        cleaned = cleaned.replace(/^\s*$/gm, '');
 
         return cleaned;
     }
@@ -158,14 +227,29 @@ class TextCleaningService {
 
     /**
      * Clean text specifically for TTS
-     * Additional processing to make text more speech-friendly
+     * Removes actions, emojis, thinking content, and markdown
+     * Actions and emojis are VISIBLE in display but NOT sounded out in TTS
      * @param {string} text - Text to clean for TTS
-     * @returns {string} - Text optimized for speech
+     * @returns {string} - Text optimized for speech (no actions/emojis)
      */
     cleanForTTS(text) {
-        let cleaned = this.cleanText(text);
+        if (!text || typeof text !== 'string') {
+            return '';
+        }
 
-        // Remove markdown that's not speech-friendly
+        let cleaned = text;
+
+        // Step 1: Remove thinking content (never spoken)
+        cleaned = this.removeThinking(cleaned);
+
+        // Step 2: Remove action descriptions (visible but not spoken)
+        // This includes *actions*, (actions), em-dash actions
+        cleaned = this.removeActions(cleaned);
+
+        // Step 3: Remove emojis (visible but not spoken)
+        cleaned = this.removeEmojis(cleaned);
+
+        // Step 4: Remove markdown that's not speech-friendly
         cleaned = cleaned.replace(/```[\s\S]*?```/g, ' '); // Code blocks
         cleaned = cleaned.replace(/`([^`]+)`/g, '$1'); // Inline code
         cleaned = cleaned.replace(/#+ /g, ''); // Headers
@@ -176,8 +260,28 @@ class TextCleaningService {
         cleaned = cleaned.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1'); // Links - keep text
         cleaned = cleaned.replace(/https?:\/\/\S+/g, ' link '); // URLs
 
-        // Clean up again after markdown removal
+        // Step 5: Clean up formatting
         cleaned = this.cleanupFormatting(cleaned);
+
+        return cleaned;
+    }
+
+    /**
+     * Remove emojis from text
+     * Emojis should be visible in display but not spoken in TTS
+     * @param {string} text - Text that may contain emojis
+     * @returns {string} - Text without emojis
+     */
+    removeEmojis(text) {
+        if (!text) return '';
+
+        let cleaned = text;
+
+        // Remove Unicode emojis using the comprehensive pattern
+        cleaned = cleaned.replace(this.emojiPattern, '');
+
+        // Remove common emoji shortcodes
+        cleaned = cleaned.replace(/:\w+:/g, '');
 
         return cleaned;
     }
@@ -206,6 +310,17 @@ class TextCleaningService {
                this.parentheticalPattern.test(text) ||
                /—[^—]+—/.test(text) ||
                /^\s*—.+$/m.test(text);
+    }
+
+    /**
+     * Check if text contains emojis
+     * @param {string} text - Text to check
+     * @returns {boolean} - True if text contains emojis
+     */
+    hasEmojis(text) {
+        if (!text) return false;
+        return this.emojiPattern.test(text) ||
+               /:\w+:/.test(text);
     }
 }
 

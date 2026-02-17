@@ -122,9 +122,11 @@ class TTSService {
         try {
             // Handle browser TTS differently
             if (connection.provider === 'browser') {
+                // Text is cleaned by provider.sanitizeText() inside synthesize()
                 const metadata = await provider.synthesize(text, synthesisOptions);
                 return {
                     provider: 'browser',
+                    text: metadata.text, // Return cleaned text for client to speak
                     metadata: metadata,
                     cached: false
                 };
@@ -170,9 +172,11 @@ class TTSService {
                 const browserConnection = await this.getBrowserTTSConnection();
                 if (browserConnection) {
                     const browserProvider = this.getProvider(browserConnection);
+                    // Text is cleaned by provider.sanitizeText() inside synthesize()
                     const metadata = await browserProvider.synthesize(text, synthesisOptions);
                     return {
                         provider: 'browser',
+                        text: metadata.text, // Return cleaned text for client to speak
                         metadata: metadata,
                         fallback: true
                     };
