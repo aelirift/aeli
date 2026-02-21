@@ -948,7 +948,7 @@ app.get('/api/friends/:id/memories', async (req, res) => {
             parsedTypes = types.split(',').map(t => t.trim().toLowerCase());
         }
         
-        const memories = await memoryService.getMemories(parseInt(id), {
+        const memories = await memoryService.getMemoriesWithAttributes(parseInt(id), {
             query,
             types: parsedTypes,
             limit: parseInt(limit),
@@ -1384,6 +1384,10 @@ Always stay in character and respond as ${friend.name} would.`;
                             );
                         });
                         
+                        console.log(`[MEMORY] Starting extraction for friend ${friendId}, conversation ${conversationId}`);
+                        console.log(`[MEMORY] User message: "${message}"`);
+                        console.log(`[MEMORY] Friend response: "${responseText}"`);
+                        
                         // Async memory extraction (don't block response)
                         setImmediate(async () => {
                             try {
@@ -1393,17 +1397,20 @@ Always stay in character and respond as ${friend.name} would.`;
                                     { url: connection.url, apiKey: connection.api_key, model: connection.model }
                                 );
                                 
+                                console.log(`[MEMORY] Extraction result: ${extractedMemories.length} memories extracted`);
                                 if (extractedMemories.length > 0) {
-                                    console.log(`Extracted ${extractedMemories.length} memories from conversation ${conversationId}`);
+                                    console.log(`[MEMORY] Memories:`, JSON.stringify(extractedMemories));
                                 }
                             } catch (extractError) {
-                                console.error('Error in async memory extraction:', extractError);
+                                console.error('[MEMORY] Error in async memory extraction:', extractError);
                             }
                         });
                     } catch (convError) {
                         console.error('Error storing conversation:', convError);
                         // Don't fail the response if conversation storage fails
                     }
+                } else {
+                    console.log(`[MEMORY] Skipping extraction - friendId: ${friendId}, memoryExtractor exists: ${!!memoryExtractor}`);
                 }
 
                 // Clean the response text for display (removes thinking and actions)

@@ -23,12 +23,14 @@ class MemoryService {
      * @param {string} sourceContext - Original conversation context
      * @returns {Promise<object>} - The stored memory
      */
-    async storeMemory(friendId, memoryKey, memoryValue, memoryType = 'factual', 
-                     confidenceScore = 1.0, sourceContext = null) {
+    async storeMemory(friendId, memoryKey, memoryValue, memoryType = 'factual',
+                     confidenceScore = 1.0, sourceContext = null, options = {}) {
+        const { contradictsPrevious = false, isCorrection = false } = options;
+        
         return new Promise((resolve, reject) => {
             // Check if memory already exists for this key
             this.db.get(
-                'SELECT id FROM memories WHERE friend_id = ? AND memory_key = ?',
+                'SELECT id, memory_value FROM memories WHERE friend_id = ? AND memory_key = ?',
                 [friendId, memoryKey],
                 (err, existing) => {
                     if (err) {
@@ -36,42 +38,110 @@ class MemoryService {
                         return;
                     }
 
-                    if (existing) {
-                        // Update existing memory
-                        this.db.run(
-                            `UPDATE memories 
-                             SET memory_value = ?, 
-                                 memory_type = ?,
-                                 confidence_score = ?,
-                                 source_context = ?,
-                                 updated_at = CURRENT_TIMESTAMP
-                             WHERE id = ?`,
-                            [memoryValue, memoryType, confidenceScore, sourceContext, existing.id],
-                            function(err) {
-                                if (err) {
-                                    reject(err);
-                                } else {
-                                    resolve({
-                                        id: existing.id,
-                                        friendId,
-                                        memoryKey,
-                                        memoryValue,
-                                        memoryType,
-                                        confidenceScore,
-                                        sourceContext,
-                                        updated: true
-                                    });
+                    // Handle contradiction: if contradicting previous value and this is a factual update,
+                    // create a versioned key instead of overwriting
+                    if (existing && contradictsPrevious && memoryType === 'factual') {
+                        // Find the highest version number for this key
+                        this.db.get(
+                            `SELECT memory_key FROM memories
+                             WHERE friend_id = ? AND memory_key LIKE ?
+                             ORDER BY memory_key DESC LIMIT 1`,
+                            [friendId, `${memoryKey}_v%`],
+                            (err, versioned) => {
+                                let newVersion = 2;
+                                if (versioned) {
+                                    const match = versioned.memory_key.match(/_v(\d+)$/);
+                                    if (match) {
+                                        newVersion = parseInt(match[1]) + 1;
+                                    }
                                 }
+                                
+                                const versionedKey = `${memoryKey}_v${newVersion}`;
+                                console.log(`[MEMORY] Contradiction detected for ${memoryKey}, creating version ${versionedKey}`);
+                                
+                                // Insert the new version
+                                this.db.run(
+                                    `INSERT INTO memories
+                                     (friend_id, memory_key, memory_value, memory_type,
+                                      confidence_score, source_context, previous_version_key,
+                                      contradicts_previous, is_correction)
+                                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                                    [friendId, versionedKey, memoryValue, memoryType,
+                                     confidenceScore, sourceContext, memoryKey,
+                                     contradictsPrevious ? 1 : 0, isCorrection ? 1 : 0],
+                                    function(err) {
+                                        if (err) {
+                                            reject(err);
+                                        } else {
+                                            resolve({
+                                                id: this.lastID,
+                                                friendId,
+                                                memoryKey: versionedKey,
+                                                memoryValue,
+                                                memoryType,
+                                                confidenceScore,
+                                                sourceContext,
+                                                updated: false,
+                                                isVersion: true,
+                                                previousKey: memoryKey
+                                            });
+                                        }
+                                    }
+                                );
                             }
                         );
+                    } else if (existing) {
+                        // Check if value actually changed - only update if truly different
+                        if (existing.memory_value !== memoryValue) {
+                            // Update existing memory
+                            this.db.run(
+                                `UPDATE memories
+                                 SET memory_value = ?,
+                                     memory_type = ?,
+                                     confidence_score = ?,
+                                     source_context = ?,
+                                     updated_at = CURRENT_TIMESTAMP
+                                 WHERE id = ?`,
+                                [memoryValue, memoryType, confidenceScore, sourceContext, existing.id],
+                                function(err) {
+                                    if (err) {
+                                        reject(err);
+                                    } else {
+                                        resolve({
+                                            id: existing.id,
+                                            friendId,
+                                            memoryKey,
+                                            memoryValue,
+                                            memoryType,
+                                            confidenceScore,
+                                            sourceContext,
+                                            updated: true
+                                        });
+                                    }
+                                }
+                            );
+                        } else {
+                            // Value unchanged - no update needed
+                            resolve({
+                                id: existing.id,
+                                friendId,
+                                memoryKey,
+                                memoryValue,
+                                memoryType,
+                                confidenceScore,
+                                sourceContext,
+                                updated: false,
+                                unchanged: true
+                            });
+                        }
                     } else {
                         // Insert new memory
                         this.db.run(
-                            `INSERT INTO memories 
-                             (friend_id, memory_key, memory_value, memory_type, 
-                              confidence_score, source_context) 
+                            `INSERT INTO memories
+                             (friend_id, memory_key, memory_value, memory_type,
+                              confidence_score, source_context)
                              VALUES (?, ?, ?, ?, ?, ?)`,
-                            [friendId, memoryKey, memoryValue, memoryType, 
+                            [friendId, memoryKey, memoryValue, memoryType,
                              confidenceScore, sourceContext],
                             function(err) {
                                 if (err) {
@@ -467,6 +537,310 @@ class MemoryService {
                             lastMemoryCreated: row.last_memory_created
                         });
                     }
+                }
+            );
+        });
+    }
+    // ============================================
+    // NEW METHODS FOR FLEXIBLE ATTRIBUTES (v009)
+    // ============================================
+
+    /**
+     * Store a new memory with flexible attributes
+     * @param {number} friendId - The friend ID
+     * @param {string} memoryKey - The memory key (e.g., "birthday")
+     * @param {string} memoryValue - The memory value
+     * @param {object} options - Memory options
+     * @param {string} options.memoryType - Type: 'factual', 'emotional', 'preference'
+     * @param {number} options.confidenceScore - LLM confidence (0.0-1.0)
+     * @param {string} options.sourceContext - Original conversation context
+     * @param {object} options.attributes - Flexible attributes object
+     * @returns {Promise<object>} - The stored memory with attributes
+     */
+    async storeMemoryWithAttributes(friendId, memoryKey, memoryValue, options = {}) {
+        const {
+            memoryType = 'factual',
+            confidenceScore = 1.0,
+            sourceContext = null,
+            attributes = {}
+        } = options;
+
+        return new Promise((resolve, reject) => {
+            // First insert the memory
+            this.db.run(
+                `INSERT INTO memories
+                 (friend_id, memory_key, memory_value, memory_type,
+                  confidence_score, source_context)
+                 VALUES (?, ?, ?, ?, ?, ?)`,
+                [friendId, memoryKey, memoryValue, memoryType, confidenceScore, sourceContext],
+                function(err) {
+                    if (err) {
+                        reject(err);
+                        return;
+                    }
+
+                    const memoryId = this.lastID;
+
+                    // If there are attributes, insert them
+                    if (Object.keys(attributes).length > 0) {
+                        const attrEntries = Object.entries(attributes);
+                        const placeholders = attrEntries.map(() => '(?, ?, ?)').join(', ');
+                        const attrValues = attrEntries.flatMap(([key, value]) =>
+                            [memoryId, key, String(value)]
+                        );
+
+                        this.db.run(
+                            `INSERT INTO memory_attributes (memory_id, attr_key, attr_value) VALUES ${placeholders}`,
+                            attrValues,
+                            function(err) {
+                                if (err) {
+                                    // Rollback the memory if attribute insert fails
+                                    this.db.run('DELETE FROM memories WHERE id = ?', [memoryId], () => {});
+                                    reject(err);
+                                    return;
+                                }
+
+                                resolve({
+                                    id: memoryId,
+                                    friendId,
+                                    memoryKey,
+                                    memoryValue,
+                                    memoryType,
+                                    confidenceScore,
+                                    sourceContext,
+                                    attributes,
+                                    updated: false
+                                });
+                            }.bind(this)
+                        );
+                    } else {
+                        resolve({
+                            id: memoryId,
+                            friendId,
+                            memoryKey,
+                            memoryValue,
+                            memoryType,
+                            confidenceScore,
+                            sourceContext,
+                            attributes: {},
+                            updated: false
+                        });
+                    }
+                }.bind(this)
+            );
+        });
+    }
+
+    /**
+     * Add a single attribute to an existing memory
+     * @param {number} memoryId - The memory ID
+     * @param {string} attrKey - The attribute key
+     * @param {string} attrValue - The attribute value
+     * @returns {Promise<object>} - The created attribute
+     */
+    async addMemoryAttribute(memoryId, attrKey, attrValue) {
+        return new Promise((resolve, reject) => {
+            // Check if attribute already exists
+            this.db.get(
+                'SELECT id FROM memory_attributes WHERE memory_id = ? AND attr_key = ?',
+                [memoryId, attrKey],
+                (err, existing) => {
+                    if (err) {
+                        reject(err);
+                        return;
+                    }
+
+                    if (existing) {
+                        // Update existing attribute
+                        this.db.run(
+                            'UPDATE memory_attributes SET attr_value = ? WHERE memory_id = ? AND attr_key = ?',
+                            [String(attrValue), memoryId, attrKey],
+                            function(err) {
+                                if (err) {
+                                    reject(err);
+                                } else {
+                                    resolve({
+                                        id: existing.id,
+                                        memoryId,
+                                        attrKey,
+                                        attrValue: String(attrValue),
+                                        updated: true
+                                    });
+                                }
+                            }
+                        );
+                    } else {
+                        // Insert new attribute
+                        this.db.run(
+                            'INSERT INTO memory_attributes (memory_id, attr_key, attr_value) VALUES (?, ?, ?)',
+                            [memoryId, attrKey, String(attrValue)],
+                            function(err) {
+                                if (err) {
+                                    reject(err);
+                                } else {
+                                    resolve({
+                                        id: this.lastID,
+                                        memoryId,
+                                        attrKey,
+                                        attrValue: String(attrValue),
+                                        updated: false
+                                    });
+                                }
+                            }
+                        );
+                    }
+                }
+            );
+        });
+    }
+
+    /**
+     * Update multiple attributes for a memory
+     * @param {number} memoryId - The memory ID
+     * @param {object} attributes - Object of key-value pairs
+     * @returns {Promise<array>} - Array of updated/created attributes
+     */
+    async updateMemoryAttributes(memoryId, attributes) {
+        const results = [];
+        
+        for (const [key, value] of Object.entries(attributes)) {
+            const result = await this.addMemoryAttribute(memoryId, key, value);
+            results.push(result);
+        }
+        
+        return results;
+    }
+
+    /**
+     * Get a memory with all its attributes
+     * @param {number} memoryId - The memory ID
+     * @returns {Promise<object>} - Memory with attributes
+     */
+    async getMemoryWithAttributes(memoryId) {
+        return new Promise((resolve, reject) => {
+            // Get the memory
+            this.db.get(
+                'SELECT * FROM memories WHERE id = ?',
+                [memoryId],
+                (err, memory) => {
+                    if (err) {
+                        reject(err);
+                        return;
+                    }
+
+                    if (!memory) {
+                        resolve(null);
+                        return;
+                    }
+
+                    // Get all attributes
+                    this.db.all(
+                        'SELECT attr_key, attr_value FROM memory_attributes WHERE memory_id = ?',
+                        [memoryId],
+                        (err, attrs) => {
+                            if (err) {
+                                reject(err);
+                                return;
+                            }
+
+                            // Convert array to object
+                            const attributes = {};
+                            attrs.forEach(attr => {
+                                attributes[attr.attr_key] = attr.attr_value;
+                            });
+
+                            resolve({
+                                id: memory.id,
+                                friendId: memory.friend_id,
+                                memoryKey: memory.memory_key,
+                                memoryValue: memory.memory_value,
+                                memoryType: memory.memory_type,
+                                confidenceScore: memory.confidence_score,
+                                sourceContext: memory.source_context,
+                                previousVersionKey: memory.previous_version_key,
+                                contradictsPrevious: memory.contradicts_previous === 1,
+                                isCorrection: memory.is_correction === 1,
+                                lastAccessed: memory.last_accessed,
+                                accessCount: memory.access_count,
+                                createdAt: memory.created_at,
+                                updatedAt: memory.updated_at,
+                                attributes
+                            });
+                        }
+                    );
+                }
+            );
+        });
+    }
+
+    /**
+     * Get all memories for a friend with their attributes
+     * @param {number} friendId - The friend ID
+     * @param {object} options - Query options
+     * @returns {Promise<array>} - Array of memories with attributes
+     */
+    async getMemoriesWithAttributes(friendId, options = {}) {
+        const { limit = 50 } = options;
+
+        return new Promise((resolve, reject) => {
+            this.db.all(
+                `SELECT * FROM memories WHERE friend_id = ? ORDER BY last_accessed DESC LIMIT ?`,
+                [friendId, limit],
+                (err, memories) => {
+                    if (err) {
+                        reject(err);
+                        return;
+                    }
+
+                    if (memories.length === 0) {
+                        resolve([]);
+                        return;
+                    }
+
+                    // Get all attributes for these memories
+                    const memoryIds = memories.map(m => m.id);
+                    const placeholders = memoryIds.map(() => '?').join(',');
+
+                    this.db.all(
+                        `SELECT * FROM memory_attributes WHERE memory_id IN (${placeholders})`,
+                        memoryIds,
+                        (err, allAttrs) => {
+                            if (err) {
+                                reject(err);
+                                return;
+                            }
+
+                            // Group attributes by memory_id
+                            const attrsByMemoryId = {};
+                            allAttrs.forEach(attr => {
+                                if (!attrsByMemoryId[attr.memory_id]) {
+                                    attrsByMemoryId[attr.memory_id] = {};
+                                }
+                                attrsByMemoryId[attr.memory_id][attr.attr_key] = attr.attr_value;
+                            });
+
+                            // Combine memories with their attributes
+                            const result = memories.map(memory => ({
+                                id: memory.id,
+                                friendId: memory.friend_id,
+                                memoryKey: memory.memory_key,
+                                memoryValue: memory.memory_value,
+                                memoryType: memory.memory_type,
+                                confidenceScore: memory.confidence_score,
+                                sourceContext: memory.source_context,
+                                previousVersionKey: memory.previous_version_key,
+                                contradictsPrevious: memory.contradicts_previous === 1,
+                                isCorrection: memory.is_correction === 1,
+                                lastAccessed: memory.last_accessed,
+                                accessCount: memory.access_count,
+                                createdAt: memory.created_at,
+                                updatedAt: memory.updated_at,
+                                attributes: attrsByMemoryId[memory.id] || {}
+                            }));
+
+                            resolve(result);
+                        }
+                    );
                 }
             );
         });

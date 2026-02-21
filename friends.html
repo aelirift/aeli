@@ -68,9 +68,27 @@
         }
 
         main {
-            max-width: 900px;
+            max-width: 1400px;
             margin: 0 auto;
             padding: 5rem 2rem 2rem;
+        }
+
+        .edit-layout {
+            display: grid;
+            grid-template-columns: 1fr 400px;
+            gap: 1.5rem;
+            align-items: start;
+        }
+
+        .edit-panel {
+            min-width: 0;
+        }
+
+        .memory-panel {
+            position: sticky;
+            top: 5rem;
+            max-height: calc(100vh - 7rem);
+            overflow-y: auto;
         }
 
         .page-title {
@@ -86,6 +104,16 @@
 
         .page-title p {
             opacity: 0.9;
+        }
+
+        @media (max-width: 1000px) {
+            .edit-layout {
+                grid-template-columns: 1fr;
+            }
+            .memory-panel {
+                position: static;
+                max-height: none;
+            }
         }
 
         .card {
@@ -861,9 +889,12 @@
             <p>Create AI friends with unique personas and personality traits</p>
         </div>
 
-        <!-- Add/Edit Form -->
-        <div class="card">
-            <h2 id="form-title">➕ Add New Friend</h2>
+        <div class="edit-layout">
+            <!-- Left Column: Form and Friends List -->
+            <div class="edit-panel">
+                <!-- Add/Edit Form -->
+                <div class="card">
+                    <h2 id="form-title">➕ Add New Friend</h2>
             <form id="friend-form">
                 <input type="hidden" id="edit-id" value="">
                 
@@ -1034,6 +1065,20 @@
             <div id="friends-list" class="friends-list">
                 <div style="text-align: center; padding: 2rem; color: #888;">
                     <p>Loading friends...</p>
+                </div>
+            </div>
+        </div>
+            </div>
+
+            <!-- Right Column: Memory Panel -->
+            <div class="memory-panel">
+                <div class="card" id="memory-panel-card">
+                    <h2>🧠 Memory Display</h2>
+                    <div id="memory-panel-content">
+                        <p style="color: #888; text-align: center; padding: 2rem;">
+                            Select a friend to edit and view their stored memories
+                        </p>
+                    </div>
                 </div>
             </div>
         </div>
@@ -1339,10 +1384,14 @@
             formTitle.textContent = '➕ Add New Friend';
             cancelBtn.classList.add('hidden');
             document.querySelectorAll('.friend-item').forEach(el => el.classList.remove('active'));
-            document.getElementById('friend-details').innerHTML = '<p style="color: #888; text-align: center; padding: 2rem;">Select a friend to view their details</p>';
+            // Reset memory panel
+            const memoryPanelContent = document.getElementById('memory-panel-content');
+            if (memoryPanelContent) {
+                memoryPanelContent.innerHTML = '<p style="color: #888; text-align: center; padding: 2rem;">Select a friend to edit and view their stored memories</p>';
+            }
         };
 
-        // Select a friend and show their details
+        // Select a friend and show their details in memory panel
         window.selectFriend = async function(friendId, friendName) {
             selectedFriendId = friendId;
             
@@ -1351,44 +1400,43 @@
                 el.classList.toggle('active', el.dataset.id == friendId);
             });
             
-            // Load friend details including short-term memories
-            try {
-                const response = await fetch(`/api/friends/${friendId}/short-term-memories`);
-                const shortTermMemories = response.ok ? await response.json() : [];
-                
-                const detailsDiv = document.getElementById('friend-details');
-                
-                if (shortTermMemories.length === 0) {
-                    detailsDiv.innerHTML = `
-                        <div class="details-section">
-                            <div class="details-section-title">🧠 Short-term Memories</div>
-                            <p class="empty-memories">No short-term memories yet. Start chatting with this friend to build memories!</p>
-                        </div>
-                    `;
-                } else {
-                    detailsDiv.innerHTML = `
-                        <div class="details-section">
-                            <div class="details-section-title">🧠 Short-term Memories (${shortTermMemories.length})</div>
-                            <ul class="memory-list">
+            // Load friend details including short-term memories in memory panel
+            const memoryPanelContent = document.getElementById('memory-panel-content');
+            if (memoryPanelContent) {
+                try {
+                    const response = await fetch(`/api/friends/${friendId}/short-term-memories`);
+                    const shortTermMemories = response.ok ? await response.json() : [];
+                    
+                    if (shortTermMemories.length === 0) {
+                        memoryPanelContent.innerHTML = `
+                            <div style="text-align: center; padding: 2rem;">
+                                <p style="color: #888; margin-bottom: 1rem;">No short-term memories for ${escapeHtml(friendName)}</p>
+                                <p style="color: #aaa; font-size: 0.9rem;">Start chatting to build memories!</p>
+                            </div>
+                        `;
+                    } else {
+                        memoryPanelContent.innerHTML = `
+                            <div class="memory-friend-name" style="font-size: 1.1rem; font-weight: 600; color: #333; margin-bottom: 1rem;">
+                                Short-term Memories for ${escapeHtml(friendName)}
+                            </div>
+                            <div class="memory-list" style="max-height: 400px; overflow-y: auto;">
                                 ${shortTermMemories.map(m => `
-                                    <li class="memory-item">
-                                        <div class="memory-key">${escapeHtml(m.memory_key)}</div>
-                                        <div class="memory-content">${escapeHtml(m.memory_content)}</div>
-                                        <div class="memory-meta">
-                                            <span>📅 ${new Date(m.created_at).toLocaleDateString()}</span>
-                                            <span>🔢 Enforce: ${m.enforce_count || 0}</span>
+                                    <div class="memory-item" style="padding: 0.8rem; border-bottom: 1px solid #eee; background: #fafafa; border-radius: 8px; margin-bottom: 0.5rem;">
+                                        <div class="memory-key" style="font-weight: 600; color: #667eea;">${escapeHtml(m.memory_key)}</div>
+                                        <div class="memory-content" style="color: #555; margin-top: 0.25rem; font-size: 0.9rem;">${escapeHtml(m.memory_content)}</div>
+                                        <div class="memory-meta" style="display: flex; gap: 0.5rem; margin-top: 0.5rem; flex-wrap: wrap; justify-content: space-between; align-items: center;">
+                                            <span style="font-size: 0.75rem; color: #888;">📅 ${new Date(m.created_at).toLocaleDateString()}</span>
+                                            <button class="btn-small btn-small-danger" style="color: #e74c3c; background: none; border: none; cursor: pointer; font-size: 0.75rem;" onclick="deleteShortTermMemory(${friendId}, ${m.id})">🗑️ Delete</button>
                                         </div>
-                                        <div class="memory-actions">
-                                            <button class="btn-small btn-small-danger" onclick="deleteShortTermMemory(${friendId}, ${m.id})">🗑️ Delete</button>
-                                        </div>
-                                    </li>
+                                    </div>
                                 `).join('')}
-                            </ul>
-                        </div>
-                    `;
+                            </div>
+                        `;
+                    }
+                } catch (error) {
+                    console.error('Error loading friend details:', error);
+                    memoryPanelContent.innerHTML = '<p style="color: #e74c3c; text-align: center; padding: 2rem;">Could not load memories</p>';
                 }
-            } catch (error) {
-                console.error('Error loading friend details:', error);
             }
         };
 
@@ -1535,6 +1583,15 @@
                                             ${memory.confidenceScore ? `• Confidence: ${(memory.confidenceScore * 100).toFixed(0)}%` : ''}
                                         </span>
                                     </div>
+                                    ${memory.attributes ? `
+                                    <div class="memory-attributes" style="margin-top: 0.5rem; display: flex; flex-wrap: wrap; gap: 0.25rem;">
+                                        ${Object.entries(memory.attributes).map(([key, val]) => `
+                                            <span style="font-size: 0.7rem; padding: 0.15rem 0.4rem; background: #e8f4f8; border-radius: 4px; color: #2c5282;">
+                                                ${escapeHtml(key)}: ${escapeHtml(String(val))}
+                                            </span>
+                                        `).join('')}
+                                    </div>
+                                    ` : ''}
                                 </div>
                                 <div class="memory-actions">
                                     <button class="btn-icon edit" onclick="editMemory(${friendId}, ${memory.id}, '${escapeHtml(memory.memoryKey)}', '${escapeHtml(memory.memoryValue)}', '${memory.memoryType}')" title="Edit memory">✏️</button>
@@ -1649,10 +1706,9 @@
                     el.classList.toggle('active', el.dataset.id == friendId);
                 });
                 
-                // Show memories section for this friend
-                const friendDetails = document.getElementById('friend-details');
-                if (friendDetails) {
-                    // Load memories for this friend
+                // Show memories in the memory panel
+                const memoryPanelContent = document.getElementById('memory-panel-content');
+                if (memoryPanelContent) {
                     try {
                         const memoriesRes = await fetch(`${API_BASE}/friends/${friendId}/memories?limit=50`);
                         const statsRes = await fetch(`${API_BASE}/friends/${friendId}/memories/stats`);
@@ -1661,43 +1717,42 @@
                         const stats = statsRes.ok ? await statsRes.json() : null;
                         
                         if (memories.length > 0) {
-                            friendDetails.innerHTML = `
-                                <div class="details-section">
-                                    <div class="details-section-title">🧠 Memories (${memories.length})</div>
-                                    <div class="memory-stats">
-                                        <div class="stat-card">
-                                            <span class="stat-value">${stats?.total || memories.length}</span>
-                                            <span class="stat-label">Total Memories</span>
-                                        </div>
+                            memoryPanelContent.innerHTML = `
+                                <div class="memory-friend-name" style="font-size: 1.1rem; font-weight: 600; color: #333; margin-bottom: 1rem;">
+                                    Memories for ${escapeHtml(friend.name)}
+                                </div>
+                                <div class="memory-stats">
+                                    <div class="stat-card">
+                                        <span class="stat-value">${stats?.total || memories.length}</span>
+                                        <span class="stat-label">Total Memories</span>
                                     </div>
-                                    <div class="memory-list" style="max-height: 300px; overflow-y: auto; margin-top: 1rem;">
-                                        ${memories.map(m => `
-                                            <div class="memory-item" style="padding: 0.8rem; border-bottom: 1px solid #eee;">
-                                                <div class="memory-key" style="font-weight: 600;">${escapeHtml(m.memoryKey)}</div>
-                                                <div class="memory-content" style="color: #555; margin-top: 0.25rem;">${escapeHtml(m.memoryValue)}</div>
-                                                <div class="memory-meta" style="display: flex; gap: 0.5rem; margin-top: 0.5rem;">
-                                                    <span class="memory-type ${m.memoryType}" style="font-size: 0.7rem; padding: 0.1rem 0.3rem; border-radius: 3px;">${m.memoryType}</span>
-                                                    <span style="font-size: 0.75rem; color: #888;">Accessed: ${m.accessCount || 0} times</span>
-                                                </div>
+                                </div>
+                                <div class="memory-list" style="max-height: 400px; overflow-y: auto; margin-top: 1rem;">
+                                    ${memories.map(m => `
+                                        <div class="memory-item" style="padding: 0.8rem; border-bottom: 1px solid #eee; background: #fafafa; border-radius: 8px; margin-bottom: 0.5rem;">
+                                            <div class="memory-key" style="font-weight: 600; color: #667eea;">${escapeHtml(m.memoryKey)}</div>
+                                            <div class="memory-content" style="color: #555; margin-top: 0.25rem; font-size: 0.9rem;">${escapeHtml(m.memoryValue)}</div>
+                                            <div class="memory-meta" style="display: flex; gap: 0.5rem; margin-top: 0.5rem; flex-wrap: wrap;">
+                                                <span style="font-size: 0.7rem; padding: 0.1rem 0.4rem; background: #e0e0e0; border-radius: 3px; color: #555;">${m.memoryType || 'general'}</span>
+                                                <span style="font-size: 0.75rem; color: #888;">Accessed: ${m.accessCount || 0} times</span>
                                             </div>
-                                        `).join('')}
-                                    </div>
+                                        </div>
+                                    `).join('')}
                                 </div>
                             `;
                         } else {
-                            friendDetails.innerHTML = `
-                                <div class="details-section">
-                                    <div class="details-section-title">🧠 Memories</div>
-                                    <p class="empty-memories">No memories yet. Chat with ${escapeHtml(friend.name)} to build memories!</p>
+                            memoryPanelContent.innerHTML = `
+                                <div style="text-align: center; padding: 2rem;">
+                                    <p style="color: #888; margin-bottom: 1rem;">No memories yet for ${escapeHtml(friend.name)}</p>
+                                    <p style="color: #aaa; font-size: 0.9rem;">Chat with ${escapeHtml(friend.name)} to build memories!</p>
                                 </div>
                             `;
                         }
                     } catch (err) {
                         console.error('Error loading memories:', err);
-                        friendDetails.innerHTML = `
-                            <div class="details-section">
-                                <div class="details-section-title">🧠 Memories</div>
-                                <p class="empty-memories">Could not load memories.</p>
+                        memoryPanelContent.innerHTML = `
+                            <div style="text-align: center; padding: 2rem;">
+                                <p style="color: #e74c3c;">Could not load memories.</p>
                             </div>
                         `;
                     }
@@ -1825,9 +1880,9 @@
                 
                 form.scrollIntoView({ behavior: 'smooth' });
 
-                // Load memories for this friend
-                const friendDetails = document.getElementById('friend-details');
-                if (friendDetails) {
+                // Load memories for this friend in the memory panel
+                const memoryPanelContent = document.getElementById('memory-panel-content');
+                if (memoryPanelContent) {
                     try {
                         const memoriesRes = await fetch(`${API_BASE}/friends/${id}/memories?limit=50`);
                         const statsRes = await fetch(`${API_BASE}/friends/${id}/memories/stats`);
@@ -1836,43 +1891,42 @@
                         const stats = statsRes.ok ? await statsRes.json() : null;
 
                         if (memories.length > 0) {
-                            friendDetails.innerHTML = `
-                                <div class="details-section">
-                                    <div class="details-section-title">🧠 Memories (${memories.length})</div>
-                                    <div class="memory-stats">
-                                        <div class="stat-card">
-                                            <span class="stat-value">${stats?.total || memories.length}</span>
-                                            <span class="stat-label">Total Memories</span>
-                                        </div>
+                            memoryPanelContent.innerHTML = `
+                                <div class="memory-friend-name" style="font-size: 1.1rem; font-weight: 600; color: #333; margin-bottom: 1rem;">
+                                    Memories for ${escapeHtml(friend.name)}
+                                </div>
+                                <div class="memory-stats">
+                                    <div class="stat-card">
+                                        <span class="stat-value">${stats?.total || memories.length}</span>
+                                        <span class="stat-label">Total Memories</span>
                                     </div>
-                                    <div class="memory-list" style="max-height: 300px; overflow-y: auto; margin-top: 1rem;">
-                                        ${memories.map(m => `
-                                            <div class="memory-item" style="padding: 0.8rem; border-bottom: 1px solid #eee;">
-                                                <div class="memory-key" style="font-weight: 600;">${escapeHtml(m.memoryKey)}</div>
-                                                <div class="memory-content" style="color: #555; margin-top: 0.25rem;">${escapeHtml(m.memoryValue)}</div>
-                                                <div class="memory-meta" style="display: flex; gap: 0.5rem; margin-top: 0.5rem;">
-                                                    <span class="memory-type ${m.memoryType}" style="font-size: 0.7rem; padding: 0.1rem 0.3rem; border-radius: 3px;">${m.memoryType}</span>
-                                                    <span style="font-size: 0.75rem; color: #888;">Accessed: ${m.accessCount || 0} times</span>
-                                                </div>
+                                </div>
+                                <div class="memory-list" style="max-height: 400px; overflow-y: auto; margin-top: 1rem;">
+                                    ${memories.map(m => `
+                                        <div class="memory-item" style="padding: 0.8rem; border-bottom: 1px solid #eee; background: #fafafa; border-radius: 8px; margin-bottom: 0.5rem;">
+                                            <div class="memory-key" style="font-weight: 600; color: #667eea;">${escapeHtml(m.memoryKey)}</div>
+                                            <div class="memory-content" style="color: #555; margin-top: 0.25rem; font-size: 0.9rem;">${escapeHtml(m.memoryValue)}</div>
+                                            <div class="memory-meta" style="display: flex; gap: 0.5rem; margin-top: 0.5rem; flex-wrap: wrap;">
+                                                <span style="font-size: 0.7rem; padding: 0.1rem 0.4rem; background: #e0e0e0; border-radius: 3px; color: #555;">${m.memoryType || 'general'}</span>
+                                                <span style="font-size: 0.75rem; color: #888;">Accessed: ${m.accessCount || 0} times</span>
                                             </div>
-                                        `).join('')}
-                                    </div>
+                                        </div>
+                                    `).join('')}
                                 </div>
                             `;
                         } else {
-                            friendDetails.innerHTML = `
-                                <div class="details-section">
-                                    <div class="details-section-title">🧠 Memories</div>
-                                    <p class="empty-memories">No memories yet. Chat with ${escapeHtml(friend.name)} to build memories!</p>
+                            memoryPanelContent.innerHTML = `
+                                <div style="text-align: center; padding: 2rem;">
+                                    <p style="color: #888; margin-bottom: 1rem;">No memories yet for ${escapeHtml(friend.name)}</p>
+                                    <p style="color: #aaa; font-size: 0.9rem;">Chat with ${escapeHtml(friend.name)} to build memories!</p>
                                 </div>
                             `;
                         }
                     } catch (err) {
                         console.error('Error loading memories:', err);
-                        friendDetails.innerHTML = `
-                            <div class="details-section">
-                                <div class="details-section-title">🧠 Memories</div>
-                                <p class="empty-memories">Could not load memories.</p>
+                        memoryPanelContent.innerHTML = `
+                            <div style="text-align: center; padding: 2rem;">
+                                <p style="color: #e74c3c;">Could not load memories.</p>
                             </div>
                         `;
                     }

@@ -13,8 +13,35 @@ console.log('Running migrations...\n');
 
 db.serialize(() => {
     try {
+        // Migration 8: Add memory versioning columns
+        console.log('Adding memory versioning columns...');
+        
+        db.run(`ALTER TABLE memories ADD COLUMN previous_version_key TEXT`, function(err) {
+            if (err && !err.message.includes('duplicate column')) {
+                console.error('  ✗ Error adding previous_version_key column:', err.message);
+            } else {
+                console.log('  ✓ Added previous_version_key column');
+            }
+        });
+        
+        db.run(`ALTER TABLE memories ADD COLUMN contradicts_previous INTEGER DEFAULT 0`, function(err) {
+            if (err && !err.message.includes('duplicate column')) {
+                console.error('  ✗ Error adding contradicts_previous column:', err.message);
+            } else {
+                console.log('  ✓ Added contradicts_previous column');
+            }
+        });
+        
+        db.run(`ALTER TABLE memories ADD COLUMN is_correction INTEGER DEFAULT 0`, function(err) {
+            if (err && !err.message.includes('duplicate column')) {
+                console.error('  ✗ Error adding is_correction column:', err.message);
+            } else {
+                console.log('  ✓ Added is_correction column');
+            }
+        });
+        
         // Migration 1: Add columns to conversations table
-        console.log('Adding columns to conversations table...');
+        console.log('\nAdding columns to conversations table...');
         
         db.run(`ALTER TABLE conversations ADD COLUMN summary TEXT`, function(err) {
             if (err && !err.message.includes('duplicate column')) {
